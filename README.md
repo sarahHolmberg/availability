@@ -41,7 +41,7 @@ Anyone with the page can upload, so keep the page's address to the people who ne
 ## What the page does
 
 - **The main page is the road**: first the steps the dancer does (days shown, book the video call, games, food
-  preference, video call, everybody agreed), then ours (tickets bought, videographer booked); at each stop, the people
+  preference, songs, video call, everybody agreed), then ours (tickets bought, videographer booked); at each stop, the people
   who are there now. What the dancer does moves them on by itself; the video call, tickets and videographer you move
   with − and + in the organiser's window.
   The stop you are at is the big white one (also named in the card at the top); passed stops have a tick.
@@ -57,6 +57,11 @@ Anyone with the page can upload, so keep the page's address to the people who ne
   ring. Few words, never pushy. When only our steps are left (the call itself, tickets, videographer), it says
   **All set for now**. A dancer who comes back with something left to do gets
   the card again.
+- **The walkthrough link: https://colon-four.netlify.app/go** (send this to the dancers). It asks for the username
+  (or remembers it), skips what is done, and opens each step still to do by itself, each ending with **Next ›**.
+  After each one the road pans to where they are now, then the next step opens, until it is our turn. Closing a step
+  stops it (the small "Next?" card stays).
+- **Songs:** three songs they like to dance to, just the name or a link (all three needed).
 - **Tap a step** to see who is there. The dancer's steps (needs their username):
   **Book the video call** (one of the times you set, or they write one; a booked time is greyed for others),
   **Games** (bowling, billiards, darts, or another game), **Food preference** (Max, McDonald's, Burger King, kebab;

@@ -4,7 +4,7 @@
  * The DATABASE table, and the people it starts with.
  *   road_people: one row per person: who (the username in small letters = the code), name (the username as shown),
  *                done (how many steps of the road they finished), days (their free days, as JSON text),
- *                food / games / call (their answers to those steps, as JSON text; call = the video call time they booked),
+ *                food / games / call / songs (their answers to those steps, as JSON text; call = the video call time they booked),
  *                agreed (they pressed "I agree"), note (what they wrote with their days)
  *   road_settings: settings saved in the organiser's window, e.g. call_times (the times to book a video call)
  *   road_meta  : which one-time jobs already ran (the first fill)
@@ -46,6 +46,7 @@ export function tables(db) {
           )`);
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS games TEXT`);
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS call TEXT`);
+        await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS songs TEXT`);
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS agreed BOOLEAN NOT NULL DEFAULT false`);
         await run(db.sql`CREATE TABLE IF NOT EXISTS road_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
         await run(db.sql`CREATE TABLE IF NOT EXISTS road_meta (name TEXT PRIMARY KEY, done_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
@@ -74,6 +75,12 @@ export function tables(db) {
           await run(db.sql`UPDATE road_people SET agreed = true WHERE done >= 8`);
           await run(db.sql`UPDATE road_people SET done = CASE WHEN done <= 1 THEN done WHEN done <= 3 THEN 1 WHEN done <= 5 THEN 5 WHEN done = 6 THEN 7 ELSE 8 END`);
           console.warn('[ROAD DATABASE] Steps renumbered for the new order.');
+        }
+        // One time: a Songs step came in after Food (Nov 2026), so the video call and everything after it moved one on.
+        const songs = await run(db.sql`INSERT INTO road_meta (name) VALUES ('steps-2026-11-songs') ON CONFLICT DO NOTHING RETURNING name`);
+        if (songs.length) {
+          await run(db.sql`UPDATE road_people SET done = done + 1 WHERE done >= 5`);
+          console.warn('[ROAD DATABASE] Steps renumbered for the Songs step.');
         }
       })().catch((err) => { ready = null; throw err; });
     }

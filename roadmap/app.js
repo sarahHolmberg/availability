@@ -27,7 +27,7 @@ async function readRoad(name = myName) {
   const old = name && PEOPLE.find((p) => p.name.toLowerCase() === name.toLowerCase()); // your own answers are not in this list:
   PEOPLE = data.people || [];
   const fresh = old && PEOPLE.find((p) => p.name.toLowerCase() === name.toLowerCase());  // keep them
-  if (fresh) for (const k of ["call", "games", "food", "note"]) if (old[k] !== undefined && fresh[k] === undefined) fresh[k] = old[k];
+  if (fresh) for (const k of ["call", "games", "food", "songs", "note"]) if (old[k] !== undefined && fresh[k] === undefined) fresh[k] = old[k];
   CALL_TIMES = data.callTimes || [];
   TAKEN = data.taken || [];
 }
@@ -78,7 +78,7 @@ let folk = [];      // everybody on the road, from the database
 /** Put everybody together from PEOPLE (the database), and find you among them. */
 function gather() {
   folk = PEOPLE.map((p) => ({ name: p.name, list: listDays(p.days), done: Number(p.done) || 0, agreed: !!p.agreed,
-    answers: { call: p.call || null, food: p.food || null, games: p.games || null } }));
+    answers: { call: p.call || null, food: p.food || null, games: p.games || null, songs: p.songs || null } }));
   me = (myName && folk.find((p) => p.name.toLowerCase() === myName.toLowerCase())) || null;
   folk.forEach((p, i) => {
     p.list = p.list.filter(inMonths); // only the days on the calendar
@@ -190,7 +190,7 @@ function info(i) {
   if (s.form) box.append(answerForm(s.form));
   if (s.agree) box.append(agreeBox(i));
   const close = el("button", "link", "Close"); close.type = "button";
-  close.addEventListener("click", closeInfo);
+  close.addEventListener("click", () => { closeInfo(); stopWalk(); });
   box.append(close);
   $("info").hidden = false;
 }
@@ -211,10 +211,10 @@ function answerForm(f) {
     return form;
   }
   const saved = (me.answers && me.answers[f.key]) || {};
-  const ticked = new Set(saved[f.pickKey] || []);
+  const ticked = new Set((f.pickKey && saved[f.pickKey]) || []);
   const mine = new Set(ticked);
   // The choices: fixed ones, or (for the call) the organiser's times still to come; a time someone else booked is greyed
-  const choices = f.picks === "callTimes"
+  const choices = !f.picks ? [] : f.picks === "callTimes"
     ? CALL_TIMES.filter((t) => new Date(t) > new Date() || mine.has(t)).map((t) => ({ value: t, label: timeWords(t), off: TAKEN.includes(t) && !mine.has(t) }))
     : f.picks.map((p) => ({ value: p, label: p }));
   const picks = el("div", "places");
@@ -237,33 +237,34 @@ function answerForm(f) {
     form.append(l);
     return input;
   });
-  const msg = el("p", "error"), send = el("button", "primary", "Save");
+  const label = walking ? "Next ›" : "Save"; // in the walkthrough every step ends with Next
+  const msg = el("p", "error"), send = el("button", "primary", label);
   if (justSaved === f.key) { msg.className = "ok"; msg.textContent = "✓ Saved"; justSaved = null; }
   send.type = "submit";
   form.append(msg, send);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     msg.className = "error";
-    const answer = { [f.pickKey]: [...ticked] };
+    const answer = f.pickKey ? { [f.pickKey]: [...ticked] } : {};
     f.fields.forEach((x, i) => { answer[x.id] = inputs[i].value.trim(); });
     if (!ticked.size && f.fields.every((x) => !answer[x.id])) { msg.textContent = "Tick or write something first."; return; }
+    if (f.all && f.fields.some((x) => !answer[x.id])) { msg.textContent = `All ${f.fields.length}, please.`; inputs.find((x) => !x.value.trim())?.focus(); return; }
     send.disabled = true; send.textContent = "Saving…"; msg.textContent = "";
     try {
       const { person } = await api({ action: "answer", form: f.key, name: me.name, answer }); // saved in the database
       if (f.key === "call") await readRoad().catch(() => {}); // the booked times change
       keep(person); // after reading the road: your own answers only come with your own record
-      const label = { call: "Time", food: "Picked", games: "Games" }[f.key];
-      const picked = answer[f.pickKey].map((v) => (f.key === "call" ? timeWords(v) : v)).join(", ");
-      const lines = { [label]: picked || "(nothing ticked)" };
+      const lines = {};
+      if (f.pickKey) lines[{ call: "Time", food: "Picked", games: "Games" }[f.key]] = answer[f.pickKey].map((v) => (f.key === "call" ? timeWords(v) : v)).join(", ") || "(nothing ticked)";
       f.fields.forEach((x) => { lines[x.label] = answer[x.id] || "(not written)"; });
       mail(`${TITLE}: ${f.key === "call" ? "video call booked by" : f.key + " of"} ${me.name}`, lines, { [f.key]: answer }).catch(() => {}); // and a copy by email
       gather(); closeInfo(); draw();
-      nudge(true); // on to the next step
+      walking ? walkOn() : nudge(true); // on to the next step
     } catch (err) {
       msg.textContent = `Not saved: ${err.message || "no connection"}. Try again.`;
       if (err.status === 409) { await readRoad().catch(() => {}); gather(); }
     } finally {
-      send.disabled = false; send.textContent = "Save";
+      send.disabled = false; send.textContent = label;
     }
   });
   return form;
@@ -292,7 +293,7 @@ function agreeBox(i) {
         keep((await api({ action: "agree", name: me.name })).person);
         mail(`${TITLE}: ${me.name} agreed`, { Agreed: "Yes" }, { agreed: true }).catch(() => {});
         gather(); closeInfo(); draw();
-        nudge(true);
+        walking ? walkOn() : nudge(true);
       } catch (err) { msg.textContent = `Not saved: ${err.message || "no connection"}. Try again.`; b.disabled = false; }
     });
     box.append(msg, b);
@@ -310,14 +311,14 @@ const AGREE = stepOf((s) => s.agree);
 function nextFor(p) {
   if (!p) return null;
   if (!p.list.length) return { todo: true, i: 1 }; // Days shown
-  for (const key of ["call", "games", "food"]) if (!answered(p, key)) return { todo: true, i: stepOf((s) => s.form && s.form.key === key) };
+  for (const key of ["call", "games", "food", "songs"]) if (!answered(p, key)) return { todo: true, i: stepOf((s) => s.form && s.form.key === key) };
   if (p.done < AGREE - 1) return { wait: true };   // the video call: with us
   if (!p.agreed) return { todo: true, i: AGREE };
   return { wait: true, end: true };
 }
 
 /** The dancer's own steps, done or not (for the dots on the card). */
-const ownSteps = (p) => [p.list.length > 0, answered(p, "call"), answered(p, "games"), answered(p, "food"), p.agreed];
+const ownSteps = (p) => [p.list.length > 0, answered(p, "call"), answered(p, "games"), answered(p, "food"), answered(p, "songs"), p.agreed];
 
 /** The card at the bottom, as few words as possible and never pushy: "✓ Saved", a row of dots (one per step of
  *  theirs, filled when done), and the next step as a suggestion ("Next?"), or that they are all set for now. */
@@ -345,6 +346,43 @@ function nudge(saved) {
   }
   box.hidden = false;
   box.classList.remove("show"); void box.offsetWidth; box.classList.add("show");
+}
+
+// ------------------------------ The walkthrough (the link /go, which opens /roadmap/?walk) ------------------------------
+// Username first (unless this phone remembers it), then each step that is still to do opens by itself, ending with
+// "Next ›". After each one the road pans to where you are now, then the next step opens. Done ones are skipped.
+const WALK = new URLSearchParams(location.search).has("walk");
+let walking = false;
+
+/** Open the next thing to do; when it is our turn, the "all set" card. */
+function walkStep() {
+  if (!walking) return;
+  if (!me) return askCode(walkStep);
+  const n = nextFor(me);
+  $("send").textContent = "Next ›";
+  if (n.todo) return goTo(n.i);
+  walking = false;
+  $("send").textContent = "Send";
+  nudge(false);
+}
+
+/** Closing a step during the walkthrough stops it; the small "Next?" card stays, so the way on is never lost. */
+function stopWalk() {
+  if (!walking) return;
+  walking = false;
+  $("send").textContent = "Send";
+  if (me) nudge(false);
+}
+
+/** After a step in the walkthrough: pan to your new place on the road (you can see yourself move), then the next. */
+function walkOn() {
+  const stop = $("map").children[nowAt()];
+  if (stop) {
+    stop.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
+    stop.classList.add("arrive");
+    setTimeout(() => stop.classList.remove("arrive"), 1600);
+  }
+  setTimeout(walkStep, calm.matches ? 300 : 1500);
 }
 
 /** Open a step: the Days pane for the days, otherwise pan the road to the step and open its window. */
@@ -399,7 +437,7 @@ function pane(open) {
   if (open) $("paneClose").focus({ preventScroll: true });
 }
 $("tab").addEventListener("click", () => pane(!document.body.classList.contains("paneOpen")));
-$("paneClose").addEventListener("click", () => pane(false));
+$("paneClose").addEventListener("click", () => { pane(false); stopWalk(); });
 $("shade").addEventListener("click", () => pane(false));
 
 // ------------------------------ The calendar (in the side pane) ------------------------------
@@ -553,7 +591,7 @@ function askCode(then) {
   afterCode = then || null;
   $("gate").hidden = false; $("gateError").textContent = ""; $("code").value = ""; $("code").focus();
 }
-$("gateClose").addEventListener("click", () => { $("gate").hidden = true; });
+$("gateClose").addEventListener("click", () => { $("gate").hidden = true; if (walking && !me) walking = false; });
 $("gate").addEventListener("click", (e) => { if (e.target === $("gate")) $("gate").hidden = true; });
 addEventListener("keydown", (e) => { // Escape closes the window on top: first the code window, then the side pane
   if (e.key !== "Escape") return;
@@ -640,11 +678,11 @@ async function sendDays() {
     mail(`${TITLE}: ${me.name} (${n} ${n === 1 ? "day" : "days"})`, lines, { days }).catch(() => {}); // and a copy by email
     gather(); draw();
     pane(false);
-    nudge(true); // on to the next step
+    walking ? walkOn() : nudge(true); // on to the next step
   } catch (err) {
     $("sendError").textContent = `Not saved: ${err.message || "no connection"}. Your days are kept; try again.`;
   } finally {
-    btn.textContent = "Send"; btn.disabled = false;
+    btn.textContent = walking ? "Next ›" : "Send"; btn.disabled = false;
   }
 }
 $("again").addEventListener("click", () => { $("done").hidden = true; });
@@ -699,6 +737,7 @@ function drawAdmin(people) {
     if (p.call) row.append(el("p", "", `🗓️ ${[...(p.call.times || []).map(timeWords), p.call.other].filter(Boolean).join(" · ")}`));
     if (p.games) row.append(el("p", "", `🎳 ${answerWords(p.games)}`));
     if (p.food) row.append(el("p", "", `🍔 ${answerWords(p.food)}`));
+    if (p.songs) row.append(el("p", "", `🎵 ${answerWords(p.songs)}`));
     if (p.note) row.append(el("p", "", `✏️ ${p.note}`));
     if (p.agreed) row.append(el("p", "", "🤝 agreed"));
     row.append(del);
@@ -756,7 +795,8 @@ pane(false);
   if (before) {
     try {
       const { person } = await api({ action: "check", name: before }); await readRoad(person.name); keep(person); myName = null; open(before);
-      if (nextFor(me)?.todo) setTimeout(() => nudge(false), 1300); // something left to do: point to it
+      if (WALK) { walking = true; setTimeout(walkStep, 900); }                 // the walkthrough link
+      else if (nextFor(me)?.todo) setTimeout(() => nudge(false), 1300); // something left to do: point to it
       return;
     }
     catch (err) { if (err.status === 403) store.del("availability.code"); }
@@ -764,4 +804,5 @@ pane(false);
   gather();
   picked = new Set((load(mine("days")) || []).filter((d) => d >= TODAY && inMonths(d)));
   draw();
+  if (WALK) { walking = true; setTimeout(walkStep, 500); } // the walkthrough link: first the username
 })();

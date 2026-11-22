@@ -2,6 +2,12 @@
   publish = "."
   functions = "netlify/functions"
 
+# The walkthrough link: /go opens the roadmap and guides the dancer through every step still to do
+[[redirects]]
+  from = "/go"
+  to = "/roadmap/?walk=1"
+  status = 302
+
 # Short addresses: /invoice, /contracts and /about-us go to their pages
 [[redirects]]
   from = "/about-us"

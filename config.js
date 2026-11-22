@@ -18,7 +18,7 @@ const MONTHS_SHOWN = ["2026-12", "2027-01"];
 //   icon = the picture in the circle, title = its name.
 //   form = questions, answered with a tap on the step (needs the person's username):
 //     picks = the choices to tick (for the call: the times you set in the organiser's window), pickKey = under which
-//     name they are saved, fields = the boxes to write in, one = only one choice.
+//     name they are saved, fields = the boxes to write in, one = only one choice, all = every box must be filled.
 //   agree = the "I agree" step: everyone who agreed is shown on it.
 // What the dancer does moves them on by itself. If the steps move, change STEP in netlify/functions/road.mjs too.
 const STEPS = [
@@ -33,6 +33,11 @@ const STEPS = [
     form: { key: "food", pickKey: "places", picks: ["Max", "McDonald's", "Burger King", "Kebab"],
             fields: [{ id: "order", label: "Usual order", hint: "e.g. cheeseburger meal" },
                      { id: "soda", label: "Favourite soda", hint: "e.g. Fanta" }] } },
+  { icon: "🎵", title: "Songs",
+    form: { key: "songs", all: true, // three songs they like to dance to: just the name (or a link)
+            fields: [{ id: "song1", label: "Song 1", hint: "Name or link" },
+                     { id: "song2", label: "Song 2", hint: "Name or link" },
+                     { id: "song3", label: "Song 3", hint: "Name or link" }] } },
   { icon: "📞", title: "Video call" },
   { icon: "🤝", title: "Everybody agreed", agree: true },
   { icon: "🎫", title: "Tickets bought" },

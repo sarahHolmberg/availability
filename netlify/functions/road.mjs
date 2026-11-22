@@ -11,7 +11,7 @@
  *        person is in HIDDEN.from)
  *   POST { action: "check", name }       -> { person }    is this username on the list? (403 if not)
  *   POST { action: "days", name, days, note } -> { person }  save this person's free days (they are then on step 1 or further)
- *   POST { action: "answer", name, form: "call", "games" or "food", answer } -> { person }  save their answers to that step
+ *   POST { action: "answer", name, form: "call", "games", "food" or "songs", answer } -> { person }  save their answers to that step
  *   POST { action: "agree", name }       -> { person }    they agree (only after the video call)
  * What a person does moves them along their own steps by itself (see STEPS_OF below).
  * A username that is not in the table is refused: the usernames are the code.
@@ -32,12 +32,13 @@ import { run, tables } from '../shared/tables.mjs';
 const MAX_DAYS = 120;   // CHANGE HERE: the most days one person can send
 const MAX_STEP = 50;    // "done" can never be more than this
 // CHANGE HERE if the steps in config.js move: the numbers of the steps the dancer does themself.
-const STEP = { days: 1, call: 2, games: 3, food: 4, videoCall: 5, agree: 6 };
+const STEP = { days: 1, call: 2, games: 3, food: 4, songs: 5, videoCall: 6, agree: 7 };
 // The steps with questions: what may be ticked (saved under pickKey) and which boxes may be written in
 const FORMS = {
   call: { pickKey: 'times', fields: ['other'], one: true },
   games: { pickKey: 'games', fields: ['other'] },
   food: { pickKey: 'places', fields: ['order', 'soda'] },
+  songs: { fields: ['song1', 'song2', 'song3'] }, // three songs they like to dance to: a name or a link
 };
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/; // a call time: "2026-11-25T18:00"
 
@@ -64,6 +65,7 @@ function reached(row) {
   if (d >= STEP.days && has('call')) d = Math.max(d, STEP.call);
   if (d >= STEP.call && has('games')) d = Math.max(d, STEP.games);
   if (d >= STEP.games && has('food')) d = Math.max(d, STEP.food);
+  if (d >= STEP.food && has('songs')) d = Math.max(d, STEP.songs);
   if (d >= STEP.videoCall && row.agreed) d = Math.max(d, STEP.agree);
   return d;
 }
@@ -102,7 +104,7 @@ function cleanDays(days) {
 /** A row of the table as the page gets it. full = with the answers and the note (the person themself, or the organiser). */
 function shape(row, full) {
   const p = { name: row.name, done: row.done, days: parse(row.days, []), agreed: !!row.agreed };
-  if (full) { p.call = parse(row.call, null); p.games = parse(row.games, null); p.food = parse(row.food, null); p.note = row.note || ''; }
+  if (full) { p.songs = parse(row.songs, null); p.call = parse(row.call, null); p.games = parse(row.games, null); p.food = parse(row.food, null); p.note = row.note || ''; }
   return p;
 }
 const find = async (name) => (await run(db.sql`SELECT * FROM road_people WHERE who = ${norm(name)}`))[0] || null;
@@ -176,9 +178,9 @@ export default async (req) => {
       const form = FORMS[body.form];
       if (!form) return reply({ error: 'Unknown question.' }, 400);
       const a = body.answer && typeof body.answer === 'object' ? body.answer : {};
-      const answer = { [form.pickKey]: (Array.isArray(a[form.pickKey]) ? a[form.pickKey] : []).map((x) => text(x, 40)).filter(Boolean).slice(0, form.one ? 1 : 12) };
+      const answer = form.pickKey ? { [form.pickKey]: (Array.isArray(a[form.pickKey]) ? a[form.pickKey] : []).map((x) => text(x, 40)).filter(Boolean).slice(0, form.one ? 1 : 12) } : {};
       for (const f of form.fields) answer[f] = text(a[f], 200);
-      if (body.form === 'call' && answer.times.length) {
+      if (body.form === 'call' && answer.times?.length) {
         // only one of the organiser's times, and not one someone else booked
         if (!(await callTimes()).includes(answer.times[0])) return reply({ error: 'That time is not offered.' }, 400);
         const others = await run(db.sql`SELECT call FROM road_people WHERE who <> ${row.who} AND call IS NOT NULL`);
@@ -187,6 +189,7 @@ export default async (req) => {
       const json = JSON.stringify(answer);
       if (body.form === 'call') await run(db.sql`UPDATE road_people SET call = ${json}, updated_at = now() WHERE who = ${row.who}`);
       else if (body.form === 'games') await run(db.sql`UPDATE road_people SET games = ${json}, updated_at = now() WHERE who = ${row.who}`);
+      else if (body.form === 'songs') await run(db.sql`UPDATE road_people SET songs = ${json}, updated_at = now() WHERE who = ${row.who}`);
       else await run(db.sql`UPDATE road_people SET food = ${json}, updated_at = now() WHERE who = ${row.who}`);
       console.log(`[ROAD] ${row.who} saved their ${body.form} answers.`);
       return reply({ person: shape(await moveOn(row.who), true) });

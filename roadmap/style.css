@@ -314,3 +314,9 @@ body.paneOpen .albums { opacity: 0; pointer-events: none; }
 .stop.next .pin { box-shadow: 0 0 0 6px var(--bg), 0 0 0 9px var(--ink); animation: nextRing 1.4s ease-in-out infinite; }
 @keyframes nextRing { 50% { box-shadow: 0 0 0 6px var(--bg), 0 0 0 16px rgba(255, 255, 255, .25); } }
 body.paneOpen .nudge { display: none; }
+
+/* The walkthrough: your stop pops when you arrive on it */
+.stop.arrive .pin { animation: arrive 1.2s cubic-bezier(.2, .9, .3, 1.4); }
+.stop.arrive .chip.me { animation: arriveChip 1.2s ease-out; }
+@keyframes arrive { 0% { transform: scale(.6); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes arriveChip { 0% { transform: translateY(-26px); opacity: 0; } 60% { transform: translateY(3px); opacity: 1; } 100% { transform: none; } }
