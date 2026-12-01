@@ -24,6 +24,8 @@
  *   POST { action: "admin-save", key, name, ...fields } -> add a person, or change anything: role, done or by
  *        (by = +1 / -1: one step from where they are now), days, call, games, food, songs, agreed, note, contract
  *   POST { action: "admin-step-add", key, at, title, icon } / "admin-step-remove" { at } / "admin-step-edit" { at, title, icon }
+ *        / "admin-step-move" { at, to }: the steps of the road (everybody stays on the step they are on)
+ *   POST { action: "admin-event", key, event: { title, date, start, end, location, details } } -> the event for calendars
  *        -> the steps of the road (people's places move with them)
  *   POST { action: "admin-remove", key, name }       -> remove the person (their username stops working)
  *   POST { action: "admin-times", key, times }       -> save the times to book a video call ["2026-11-25T18:00", ...]
@@ -59,14 +61,19 @@ async function roadFor(viewer) {
     .filter((r) => seesHidden || !HIDDEN.people.includes(r.who) || r.who === viewer?.who);
   const all = await run(db.sql`SELECT call FROM road_people WHERE call IS NOT NULL`);
   const taken = all.flatMap((r) => parse(r.call, {}).times || []); // booked times, without names
-  return { people: rows.map((r) => shape(r, false)), callTimes: await callTimes(), taken, steps: await steps() };
+  return { people: rows.map((r) => shape(r, false)), callTimes: await callTimes(), taken, steps: await steps(), event: await eventNow() };
 }
 
 /** The steps, as kept in the database (or the first ones). */
 async function steps() {
   const v = parse((await run(db.sql`SELECT value FROM road_settings WHERE name = 'steps'`))[0]?.value, null);
-  return Array.isArray(v) && v.length ? v : FIRST_STEPS;
+  const list = Array.isArray(v) && v.length ? v : FIRST_STEPS.map((s) => ({ ...s }));
+  for (const s of list) if (!s.id) s.id = s.kind === 'custom' ? 'c' + crypto.randomBytes(4).toString('hex') : s.kind;
+  return list;
 }
+const saveSteps = (list) => run(db.sql`INSERT INTO road_settings (name, value) VALUES ('steps', ${JSON.stringify(list)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
+/** The event (set on the admin board): what goes in the dancers' calendars after they signed the contract. */
+const eventNow = async () => parse((await run(db.sql`SELECT value FROM road_settings WHERE name = 'event'`))[0]?.value, null);
 const OWN = ['days', 'call', 'games', 'food', 'songs', 'agree', 'contract']; // the steps a dancer does themself
 /** Has this person done a step of theirs (by what they saved)? */
 function doneByData(kind, row) {
@@ -191,8 +198,8 @@ export default async (req) => {
         const list = await steps(), at = Math.max(1, Math.min(list.length + 1, Math.round(Number(body.at) || list.length + 1)));
         const title = text(body.title, 60);
         if (!title) return reply({ error: 'The step needs a name.' }, 400);
-        list.splice(at - 1, 0, { kind: 'custom', icon: text(body.icon, 8) || '⭐', title });
-        await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('steps', ${JSON.stringify(list)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
+        list.splice(at - 1, 0, { kind: 'custom', id: 'c' + crypto.randomBytes(4).toString('hex'), icon: text(body.icon, 8) || '⭐', title });
+        await saveSteps(list);
         await run(db.sql`UPDATE road_people SET done = done + 1 WHERE done >= ${at}`);
         console.log(`[ROAD] organiser added the step "${title}" at ${at}.`);
       } else if (action === 'admin-step-remove') {
@@ -201,15 +208,34 @@ export default async (req) => {
         if (!(at >= 1 && at <= list.length)) return reply({ error: 'No such step.' }, 400);
         if (list.length <= 1) return reply({ error: 'The road needs at least one step.' }, 400);
         const [gone] = list.splice(at - 1, 1);
-        await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('steps', ${JSON.stringify(list)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
+        await saveSteps(list);
         await run(db.sql`UPDATE road_people SET done = done - 1 WHERE done >= ${at}`);
         console.log(`[ROAD] organiser removed the step "${gone.title}".`);
+      } else if (action === 'admin-step-move') {
+        // a step to another place; everybody stays on the step they are on
+        const old = await steps(), at = Math.round(Number(body.at)), to = Math.round(Number(body.to));
+        if (!(at >= 1 && at <= old.length && to >= 1 && to <= old.length)) return reply({ error: 'No such step.' }, 400);
+        const list = old.slice(), [moved] = list.splice(at - 1, 1);
+        list.splice(to - 1, 0, moved);
+        await saveSteps(list);
+        for (const r of await run(db.sql`SELECT who, done FROM road_people WHERE done > 0`)) {
+          const id = old[Math.min(r.done, old.length) - 1].id, d = list.findIndex((x) => x.id === id) + 1;
+          if (d !== r.done) await run(db.sql`UPDATE road_people SET done = ${d} WHERE who = ${r.who}`);
+        }
+        console.log(`[ROAD] organiser moved the step "${moved.title}" from ${at} to ${to}.`);
+      } else if (action === 'admin-event') {
+        const e = body.event && typeof body.event === 'object' ? body.event : {};
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? e.date : '';
+        const hm = (t) => (/^\d{2}:\d{2}$/.test(t) ? t : '');
+        const event = date ? { title: text(e.title, 120) || 'Dance meet', date, start: hm(e.start), end: hm(e.end), location: text(e.location, 200), details: text(e.details, 1000) } : null;
+        await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('event', ${JSON.stringify(event)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
+        console.log('[ROAD] organiser saved the event.');
       } else if (action === 'admin-step-edit') {
         const list = await steps(), at = Math.round(Number(body.at));
         if (!(at >= 1 && at <= list.length)) return reply({ error: 'No such step.' }, 400);
         if (body.title !== undefined) list[at - 1].title = text(body.title, 60) || list[at - 1].title;
         if (body.icon !== undefined) list[at - 1].icon = text(body.icon, 8) || list[at - 1].icon;
-        await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('steps', ${JSON.stringify(list)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
+        await saveSteps(list);
       } else if (action === 'admin-times') {
         const times = [...new Set((Array.isArray(body.times) ? body.times : []).filter((t) => typeof t === 'string' && TIME.test(t)))].sort().slice(0, 60);
         await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('call_times', ${JSON.stringify(times)})
@@ -222,7 +248,7 @@ export default async (req) => {
         return reply({ error: 'Unknown action.' }, 400);
       }
       const rows = await run(db.sql`SELECT * FROM road_people ORDER BY created_at, who`);
-      return reply({ people: rows.map((r) => shape(r, true)), callTimes: await callTimes(), steps: await steps() });
+      return reply({ people: rows.map((r) => shape(r, true)), callTimes: await callTimes(), steps: await steps(), event: await eventNow() });
     }
 
     // ---------------- A person: the username is the code ----------------

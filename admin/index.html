@@ -36,7 +36,7 @@
   .error { color: var(--bad); font-size: 14px; }
   .error:empty, .ok:empty { display: none; }
   .ok { color: var(--ink); font-size: 14px; font-weight: 700; }
-  input[type=text], input[type=password], input[type=datetime-local], select, textarea {
+  input[type=text], input[type=password], input[type=datetime-local], input[type=date], input[type=time], select, textarea {
     width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); min-height: 42px;
   }
   textarea { resize: vertical; }
@@ -77,7 +77,7 @@
 
   /* the steps */
   .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: s; }
-  .steps li { display: grid; grid-template-columns: 2.2em 4em 1fr auto auto auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; background: var(--card); }
+  .steps li { display: grid; grid-template-columns: 2.2em 4em 1fr auto auto auto auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; background: var(--card); }
   .steps li .nr { font-weight: 800; color: var(--soft); text-align: center; font-variant-numeric: tabular-nums; }
   .steps li input { min-height: 38px; }
   .badge { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--soft); white-space: nowrap; }
@@ -136,7 +136,7 @@
     <section id="tab-steps" hidden>
       <div class="box">
         <h3>The steps of the road</h3>
-        <p class="soft">“You” = the dancer does it (it moves them on by itself). “Ours” = you move people past it. Adding or removing a step keeps everybody on the step they are on.</p>
+        <p class="soft">“You” = the dancer does it (it moves them on by itself). “Ours” = you move people past it. ↑ ↓ change the order. Adding, removing or moving a step keeps everybody on the step they are on.</p>
         <ol id="steps" class="steps"></ol>
       </div>
       <form id="addStep" class="box" autocomplete="off">
@@ -160,6 +160,18 @@
           <button class="primary" type="submit">Add</button>
         </form>
       </div>
+      <form id="eventForm" class="box" autocomplete="off">
+        <h3>📅 The event</h3>
+        <p class="soft">After a dancer signs the contract, they can add this to their calendar in one tap (iPhone, Android, Google, Outlook).</p>
+        <div class="editor" style="border:0;padding:0">
+          <label class="field"><span>Name of the event</span><input id="evTitle" type="text" maxlength="120" placeholder="Dance meet"></label>
+          <label class="field"><span>Location</span><input id="evPlace" type="text" maxlength="200" placeholder="e.g. Studio 4, Göteborg"></label>
+          <label class="field"><span>Day</span><input id="evDate" type="date"></label>
+          <div class="field"><span>Time (empty = all day)</span><div class="row"><input id="evStart" type="time" aria-label="Starts" style="flex:1"><span class="soft">to</span><input id="evEnd" type="time" aria-label="Ends" style="flex:1"></div></div>
+          <label class="field wide"><span>Details</span><textarea id="evDetails" rows="3" maxlength="1000" placeholder="What to bring, who to ask for…"></textarea></label>
+        </div>
+        <div class="row"><button class="primary" type="submit">Save the event</button><a class="link" href="/api/event.ics" id="evTry">Try it: add to my calendar</a></div>
+      </form>
       <div class="box">
         <h3>✍️ Contract to sign (for everybody)</h3>
         <p id="contractAll" class="soft"></p>
@@ -264,7 +276,14 @@ const newRole = roleToggle($("newRole"), "dancer");
 
 // ------------------------------ draw everything ------------------------------
 function draw() {
-  drawPeople(); drawSteps(); drawTimes();
+  drawPeople(); drawSteps(); drawTimes(); drawEvent();
+}
+function drawEvent() {
+  const e = DATA.event || {};
+  $("evTry").hidden = !e.date;
+  if (document.activeElement && document.activeElement.closest("#eventForm input, #eventForm textarea")) return; // not while typing
+  $("evTitle").value = e.title || ""; $("evPlace").value = e.location || ""; $("evDate").value = e.date || "";
+  $("evStart").value = e.start || ""; $("evEnd").value = e.end || ""; $("evDetails").value = e.details || "";
 }
 
 function drawPeople() {
@@ -282,7 +301,10 @@ function drawPeople() {
     edit.addEventListener("click", () => { openEditor = openEditor === p.name ? null : p.name; drawPeople(); });
     const del = el("button", "ghost danger", "Remove"); del.type = "button";
     del.addEventListener("click", () => { if (confirm(`Remove ${p.name}? Their username stops working and everything they gave is deleted.`)) act({ action: "admin-remove", name: p.name }, `${p.name} removed.`); });
-    actions.append(edit, del);
+    const move = el("select"); move.setAttribute("aria-label", `${p.name}: on step`); move.style.width = "auto";
+    st.forEach((s, i) => { const o = el("option", "", `${i ? i + ". " : ""}${s.icon} ${s.title}`); o.value = i; if (i === p.done) o.selected = true; move.append(o); });
+    move.addEventListener("change", () => act({ action: "admin-save", name: p.name, done: Number(move.value) }, `${p.name} moved to ${st[move.value].title}.`));
+    actions.append(move, edit, del);
     top.append(actions, el("span", "soft", `${p.done ? `Step ${p.done}` : "Not started"} · ${at.icon} ${at.title}${p.agreed ? " · 🤝 agreed" : ""}${p.contract ? " · ✍️ signed" : ""}`));
     card.append(top);
     if (openEditor === p.name) card.append(editor(p));
@@ -401,6 +423,11 @@ function editor(p) {
       showTickets(d.tickets || []);
     }
     tFile.value = ""; tUp.disabled = false; tUp.textContent = "Upload tickets";
+    try { DATA = await api({ action: "admin-list" }); drawSteps(); drawTimes(); // they moved past the Tickets step
+      const top = tBox.closest(".person").querySelector(".personTop .soft"), st = stops(), me = DATA.people.find((x) => x.name === p.name);
+      if (top && me) top.textContent = `Step ${me.done} · ${st[Math.min(me.done, st.length - 1)].icon} ${st[Math.min(me.done, st.length - 1)].title}`;
+      const sel = tBox.closest(".person").querySelector(".actions select"); if (sel && me) sel.value = me.done;
+    } catch {}
   });
   fetch(`/api/tickets?for=${encodeURIComponent(p.name)}`, { cache: "no-store" }).then((r) => r.json()).then((d) => showTickets(d.tickets || [])).catch(() => {});
   tBox.append(tList, tFile, tUp, tMsg, el("span", "soft", "Their tickets link"), linkRow);
@@ -463,7 +490,13 @@ function drawSteps() {
       const on = DATA.people.filter((p) => p.done >= at).length;
       if (confirm(`Remove the step "${s.title}"?${on ? ` ${on} ${on === 1 ? "person is" : "people are"} on it or past it and move one step back.` : ""}`)) act({ action: "admin-step-remove", at }, "Step removed.");
     });
-    li.append(el("span", "nr", String(at)), icon, title, el("span", "badge" + (own ? " you" : ""), own ? "You" : "Ours"), save, del);
+    const up = el("button", "ghost", "↑"), down = el("button", "ghost", "↓");
+    up.type = down.type = "button"; up.disabled = at === 1; down.disabled = at === DATA.steps.length;
+    up.setAttribute("aria-label", `Move ${s.title} up`); down.setAttribute("aria-label", `Move ${s.title} down`);
+    up.addEventListener("click", () => act({ action: "admin-step-move", at, to: at - 1 }, `“${s.title}” moved up.`));
+    down.addEventListener("click", () => act({ action: "admin-step-move", at, to: at + 1 }, `“${s.title}” moved down.`));
+    const moveBtns = el("span", "row"); moveBtns.style.flexWrap = "nowrap"; moveBtns.append(up, down);
+    li.append(el("span", "nr", String(at)), icon, title, el("span", "badge" + (own ? " you" : ""), own ? "You" : "Ours"), moveBtns, save, del);
     list.append(li);
     const o = el("option", "", `Before ${at}. ${s.title}`); o.value = at; where.append(o);
   });
@@ -505,6 +538,12 @@ $("upAll").addEventListener("submit", async (e) => {
   $("fileAll").value = "";
   if (!r.ok) { $("contractAll").textContent = d.error || "Not uploaded."; return; }
   showContract("", $("contractAll"));
+});
+
+$("eventForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!$("evDate").value) { $("msg").className = "error"; $("msg").textContent = "The event needs a day."; return; }
+  act({ action: "admin-event", event: { title: $("evTitle").value, date: $("evDate").value, start: $("evStart").value, end: $("evEnd").value, location: $("evPlace").value, details: $("evDetails").value } }, "Event saved.");
 });
 
 // already opened in this tab: straight in

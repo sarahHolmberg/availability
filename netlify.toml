@@ -41,6 +41,12 @@
   to = "/.netlify/functions/contract"
   status = 200
 
+# The event, for calendars
+[[redirects]]
+  from = "/api/event.ics"
+  to = "/.netlify/functions/event"
+  status = 200
+
 # Each person's tickets
 [[redirects]]
   from = "/api/tickets"

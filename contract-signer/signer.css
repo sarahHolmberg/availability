@@ -94,3 +94,10 @@ footer .error { margin-top: 8px; }
 .sheet.center h2 { font-size: 26px; margin-bottom: 6px; }
 .sheet.center .primary, .sheet.center .ghost { width: 100%; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* After signing: the event, for their calendar */
+.event { display: grid; gap: 8px; width: 100%; padding: 14px; margin: 6px 0; border: 1px solid var(--line); border-radius: 16px; text-align: center; }
+.event b { font-size: 18px; }
+.event .soft { font-size: 14px; }
+.event a { width: 100%; display: grid; place-items: center; text-decoration: none; }
+.event a.ghost { color: var(--ink); }

@@ -18,7 +18,7 @@ const TODAY = key(now.getFullYear(), now.getMonth(), now.getDate());
 const inMonths = (k) => MONTHS_SHOWN.includes(k.slice(0, 7));
 let PEOPLE = []; // the people from the database (read when the page loads): [{ name, done, days, food }]
 const API = "/api"; // the function netlify/functions/road.mjs
-let CALL_TIMES = [], TAKEN = []; // the times to book a video call (set by the organiser), and the ones already booked
+let CALL_TIMES = [], TAKEN = [], EVENT = null; // EVENT = the event set on the admin board (for calendars) // the times to book a video call (set by the organiser), and the ones already booked
 
 /** Read the road from the database: the people and the call times, as this username sees it (none = as a guest:
  *  some people are hidden from guests, see HIDDEN in netlify/functions/road.mjs). */
@@ -29,7 +29,9 @@ async function readRoad(name = myName) {
   const fresh = old && PEOPLE.find((p) => p.name.toLowerCase() === name.toLowerCase());  // keep them
   if (fresh) for (const k of ["call", "games", "food", "songs", "note", "contract"]) if (old[k] !== undefined && fresh[k] === undefined) fresh[k] = old[k];
   CALL_TIMES = data.callTimes || [];
-  if (Array.isArray(data.steps) && data.steps.length && JSON.stringify(data.steps) !== JSON.stringify(STEPS.map(({ kind, icon, title }) => ({ kind, icon, title })))) {
+  EVENT = data.event || null;
+  const bare = (list) => JSON.stringify(list.map(({ kind, icon, title, id }) => ({ kind, icon, title, id })));
+  if (Array.isArray(data.steps) && data.steps.length && bare(data.steps) !== bare(STEPS)) {
     STEPS = data.steps.map(stepWith); // the steps from the database
     if (R3.cards.length) buildRoad(); // they changed: build the road again
   }
@@ -495,6 +497,18 @@ function agreeBox(i) {
   return box;
 }
 
+/** "Add to calendar": the .ics file (iPhone: Add to Calendar; Android: the calendar app) and Google Calendar. */
+function calendarButtons() {
+  const box = el("div", "calBox");
+  const when = new Date(EVENT.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long" }) + (EVENT.start ? ` · ${EVENT.start}${EVENT.end ? "–" + EVENT.end : ""}` : "");
+  box.append(el("b", "", `📅 ${EVENT.title}`), el("span", "soft", when + (EVENT.location ? ` · ${EVENT.location}` : "")));
+  const ics = el("a", "primary", "Add to calendar"); ics.href = "/api/event.ics";
+  const g = el("a", "link", "Google Calendar"); g.target = "_blank"; g.rel = "noopener";
+  fetch("/api/event.ics?json=1").then((r) => r.json()).then((d) => { if (d.google) g.href = d.google; }).catch(() => {});
+  box.append(ics, g);
+  return box;
+}
+
 /** The contract step: once you reach it, "Sign the contract" opens the contract signer with our contract and your name. */
 function contractBox(i) {
   const box = el("div", "answer agree");
@@ -504,6 +518,7 @@ function contractBox(i) {
     box.append(b);
   } else if (me.contract) {
     box.append(el("p", "ok", "✓ Signed"));
+    if (EVENT) box.append(calendarButtons());
   } else if (me.done >= i - 1) {
     const a = el("a", "primary", "Sign the contract");
     a.href = `/contract-signer/?for=${encodeURIComponent(me.name)}`;

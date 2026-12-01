@@ -116,9 +116,14 @@ organiser's window).
   with their name above it and their tickets in a carousel on top (swipe or ‹ ›; PDFs show page by page); ✕ closes
   it and the road shows where they are. A signed-in dancer also finds **🎫 Your tickets** on the Tickets step.
   Anyone with a person's link can see their tickets, so send it only to them.
-- **Steps:** rename a step or change its picture, **add** a step anywhere (it is one of ours: you move people past
-  it), **remove** a step. Everybody stays on the step they are on.
-- **Call times & contract:** the times people can book a video call, and the contract for everybody.
+- **Moving people:** the step dropdown on each person's row moves them at once (also in Edit). Uploading tickets
+  moves them past the Tickets step by itself.
+- **Steps:** rename a step or change its picture, **↑ ↓** change the order, **add** a step anywhere (it is one of
+  ours: you move people past it), **remove** a step. Everybody stays on the step they are on.
+- **Call times & contract:** the times people can book a video call, **the event** (name, day, time, location,
+  details) and the contract for everybody. After a dancer signs the contract, the Sent window offers **Add to
+  calendar** (an iPhone asks "Add to Calendar", Android opens the calendar app; `/api/event.ics`) and **Google
+  Calendar**; the Contract step on the roadmap shows the same once signed.
 
 ### The organiser's window (secret)
 

@@ -5,12 +5,27 @@
  *   GET   ?for=username            -> { tickets: [{ id, file, type, url }] }   (the link /username/tickets shows them)
  *   GET   ?for=username&id=...     -> the ticket itself
  *   POST  ?for=username            (header X-Key = the organiser key, X-File = name; the file as the body) -> add one
+ *         (and the person moves past the Tickets step, unless they are further already)
  *   POST  ?for=username&remove=id  (header X-Key)                                                           -> take one away
  * Anyone with a person's link can see their tickets, so keep the link to that person.
  * -----------------------------------------------------------------------
  */
 import crypto from 'node:crypto';
 import { getStore } from '@netlify/blobs';
+import { getDatabase } from '@netlify/database';
+import { run, tables, FIRST_STEPS } from '../shared/tables.mjs';
+
+const db = getDatabase();
+const ensureTables = tables(db);
+/** Tickets uploaded: the person is past the Tickets step (if there is one, and they are not further already). */
+async function pastTickets(who) {
+  await ensureTables();
+  const v = (await run(db.sql`SELECT value FROM road_settings WHERE name = 'steps'`))[0]?.value;
+  let list = FIRST_STEPS;
+  try { const p = JSON.parse(v); if (Array.isArray(p) && p.length) list = p; } catch {}
+  const at = list.findIndex((s) => s.kind === 'tickets') + 1;
+  if (at) await run(db.sql`UPDATE road_people SET done = ${at}, updated_at = now() WHERE who = ${who} AND done < ${at}`);
+}
 
 const MAX_BYTES = 5.5 * 1024 * 1024; // CHANGE HERE: the biggest ticket (Netlify takes about 6 MB per request)
 const TYPES = { 'application/pdf': 'pdf', 'image/png': 'image', 'image/jpeg': 'image', 'image/webp': 'image', 'image/gif': 'image' };
@@ -68,6 +83,7 @@ export default async (req) => {
     const id = crypto.randomBytes(12).toString('hex');
     await store.set(`${who}/${id}`, body, { metadata: { file: header(req, 'x-file', 160) || 'ticket', type: TYPES[mime], mime, at: new Date().toISOString() } });
     console.log(`[TICKETS] added a ticket for ${who} (${body.length} bytes).`);
+    await pastTickets(who).catch((err) => console.error('[TICKETS] could not move them on:', err));
     return reply({ tickets: await list(store, who, url.origin) });
   } catch (err) {
     console.error('[TICKETS] error:', err);

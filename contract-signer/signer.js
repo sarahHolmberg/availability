@@ -282,6 +282,7 @@ $("send").addEventListener("click", async () => {
     if (FOR) { // the roadmap: mark the step as done
       const r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "contract", name: FOR, url: data.url }) });
       console.log("[CONTRACT] roadmap:", r.status);
+      showEvent(); // and the event, for their calendar
     }
     $("sent").hidden = false;
   } catch (err) {
@@ -319,3 +320,19 @@ async function mail(subject, lines) {
     await load(new File([await res.blob()], "contract.pdf", { type: "application/pdf" }));
   } catch (err) { console.error("[CONTRACT] our contract could not be loaded:", err); }
 })();
+
+/** After signing (from the roadmap): the event set on the admin board, to add to their calendar in one tap.
+ *  "Add to calendar" opens the .ics file: an iPhone asks "Add to Calendar", Android opens the calendar app. */
+async function showEvent() {
+  try {
+    const d = await (await fetch("/api/event.ics?json=1", { cache: "no-store" })).json();
+    if (!d.event) return;
+    const e = d.event;
+    const when = new Date(e.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+      + (e.start ? ` · ${e.start}${e.end ? "–" + e.end : ""}` : "");
+    $("evTitle").textContent = `📅 ${e.title}`;
+    $("evWhen").textContent = when + (e.location ? ` · ${e.location}` : "");
+    $("evGoogle").href = d.google;
+    $("event").hidden = false;
+  } catch (err) { console.error("[EVENT] could not be read:", err); }
+}
