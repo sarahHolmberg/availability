@@ -13,6 +13,8 @@
  *   POST { action: "days", name, days, note } -> { person }  save this person's free days (they are then on step 1 or further)
  *   POST { action: "answer", name, form: "call", "games", "food" or "songs", answer } -> { person }  save their answers to that step
  *   POST { action: "agree", name }       -> { person }    they agree (only after the video call)
+ *   POST { action: "join", name, role }  -> { person }    they join (the username must be on the list); role = dancer / videographer
+ *   POST { action: "contract", name, url } -> { person }  they signed the contract (url = the link contract.mjs gave)
  * What a person does moves them along their own steps by itself (see STEPS_OF below).
  * A username that is not in the table is refused: the usernames are the code.
  *
@@ -32,7 +34,9 @@ import { run, tables } from '../shared/tables.mjs';
 const MAX_DAYS = 120;   // CHANGE HERE: the most days one person can send
 const MAX_STEP = 50;    // "done" can never be more than this
 // CHANGE HERE if the steps in config.js move: the numbers of the steps the dancer does themself.
-const STEP = { days: 1, call: 2, games: 3, food: 4, songs: 5, videoCall: 6, agree: 7 };
+const STEP = { days: 1, call: 2, games: 3, food: 4, songs: 5, videoCall: 6, agree: 7, tickets: 8, contract: 9 };
+const ROLES = ['dancer', 'videographer'];
+const SIGNED = /^https:\/\/[\w.-]+(:\d+)?\/api\/contract\?id=[a-f0-9]{32}$|^http:\/\/localhost(:\d+)?\/api\/contract\?id=[a-f0-9]{32}$/; // a link made by contract.mjs
 // The steps with questions: what may be ticked (saved under pickKey) and which boxes may be written in
 const FORMS = {
   call: { pickKey: 'times', fields: ['other'], one: true },
@@ -67,6 +71,7 @@ function reached(row) {
   if (d >= STEP.games && has('food')) d = Math.max(d, STEP.food);
   if (d >= STEP.food && has('songs')) d = Math.max(d, STEP.songs);
   if (d >= STEP.videoCall && row.agreed) d = Math.max(d, STEP.agree);
+  if (d >= STEP.contract - 1 && row.contract) d = Math.max(d, STEP.contract);
   return d;
 }
 /** After a person saved something: move them on as far as they have got. */
@@ -103,8 +108,8 @@ function cleanDays(days) {
 
 /** A row of the table as the page gets it. full = with the answers and the note (the person themself, or the organiser). */
 function shape(row, full) {
-  const p = { name: row.name, done: row.done, days: parse(row.days, []), agreed: !!row.agreed };
-  if (full) { p.songs = parse(row.songs, null); p.call = parse(row.call, null); p.games = parse(row.games, null); p.food = parse(row.food, null); p.note = row.note || ''; }
+  const p = { name: row.name, done: row.done, days: parse(row.days, []), agreed: !!row.agreed, role: row.role || 'dancer' };
+  if (full) { p.contract = row.contract || null; p.songs = parse(row.songs, null); p.call = parse(row.call, null); p.games = parse(row.games, null); p.food = parse(row.food, null); p.note = row.note || ''; }
   return p;
 }
 const find = async (name) => (await run(db.sql`SELECT * FROM road_people WHERE who = ${norm(name)}`))[0] || null;
@@ -164,6 +169,20 @@ export default async (req) => {
     }
     if (action === 'check') return reply({ person: shape(row, true) });
     if (action === 'view') return reply(await roadFor(row));
+
+    if (action === 'join') {
+      const role = ROLES.includes(body.role) ? body.role : 'dancer';
+      await run(db.sql`UPDATE road_people SET role = ${role}, updated_at = now() WHERE who = ${row.who}`);
+      console.log(`[ROAD] ${row.who} joined as ${role}.`);
+      return reply({ person: shape(await find(row.who), true) });
+    }
+
+    if (action === 'contract') {
+      if (typeof body.url !== 'string' || !SIGNED.test(body.url)) return reply({ error: 'That is not a signed contract link.' }, 400);
+      await run(db.sql`UPDATE road_people SET contract = ${body.url}, updated_at = now() WHERE who = ${row.who}`);
+      console.log(`[ROAD] ${row.who} signed the contract.`);
+      return reply({ person: shape(await moveOn(row.who), true) });
+    }
 
     if (action === 'days') {
       const days = cleanDays(body.days);

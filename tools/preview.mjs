@@ -32,6 +32,7 @@ const readBody = (req) => new Promise((ok) => { const c = []; req.on('data', (d)
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
+    if (/^\/(pathway|path)(\/|$)/.test(url.pathname)) { res.writeHead(301, { Location: '/roadmap/' }); return res.end(); } // like netlify.toml
     if (url.pathname === '/go') { res.writeHead(302, { Location: '/roadmap/?walk=1' }); return res.end(); } // like netlify.toml
     const route = ROUTES[url.pathname];
     if (route) {

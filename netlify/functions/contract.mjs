@@ -4,6 +4,9 @@
  * The signed contracts from the contract signer (/contract-signer/), kept in Netlify Blobs (store "contracts").
  *   POST  (the signed PDF as the body; headers X-Name = who signed, X-File = the file name)  -> { id, url }
  *   GET   ?id=...   -> the signed PDF (the link in the email)
+ *   GET   ?template=1          -> the contract the dancers sign on the roadmap (404 when none is uploaded yet)
+ *   GET   ?template=1&info=1   -> { file, at } of that contract, or 404
+ *   POST  ?template=1 (header X-Key = ADMIN_KEY, X-File = name; the PDF as the body) -> upload that contract
  * The id is long and random, so only someone with the link can open a contract.
  * -----------------------------------------------------------------------
  */
@@ -11,6 +14,8 @@ import crypto from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 
 const MAX_BYTES = 5.5 * 1024 * 1024; // CHANGE HERE: the biggest contract (Netlify takes about 6 MB per request)
+const ADMIN_KEY = process.env.ADMIN_KEY || ''; // the organiser key (Netlify setting), needed to upload the contract
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const header = (req, name, max) => { try { return decodeURIComponent(req.headers.get(name) || '').slice(0, max); } catch { return ''; } };
 
@@ -18,6 +23,13 @@ export default async (req) => {
   const store = getStore({ name: 'contracts', consistency: 'strong' });
   const url = new URL(req.url);
   try {
+    const template = url.searchParams.has('template');
+    if (template && req.method === 'GET') {
+      const found = await store.getWithMetadata('template', { type: 'arrayBuffer' });
+      if (!found) return reply({ error: 'No contract uploaded yet.' }, 404);
+      if (url.searchParams.has('info')) return reply({ file: found.metadata?.file || 'contract.pdf', at: found.metadata?.at || null });
+      return new Response(found.data, { headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+    }
     if (req.method === 'GET') {
       const id = url.searchParams.get('id') || '';
       if (!/^[a-f0-9]{32}$/.test(id)) return reply({ error: 'Not found.' }, 404);
@@ -36,6 +48,13 @@ export default async (req) => {
     const body = new Uint8Array(await req.arrayBuffer());
     if (body.length > MAX_BYTES) return reply({ error: 'The contract is too big.' }, 413);
     if (new TextDecoder().decode(body.slice(0, 5)) !== '%PDF-') return reply({ error: 'That is not a PDF.' }, 400);
+    if (template) { // the organiser uploads the contract to sign
+      const key = req.headers.get('x-key') || '';
+      if (!ADMIN_KEY || !key || !crypto.timingSafeEqual(sha(key), sha(ADMIN_KEY))) return reply({ error: 'Wrong key.' }, 403);
+      await store.set('template', body, { metadata: { file: header(req, 'x-file', 160) || 'contract.pdf', at: new Date().toISOString() } });
+      console.log(`[CONTRACT] the contract to sign was uploaded (${body.length} bytes).`);
+      return reply({ ok: true });
+    }
     const id = crypto.randomBytes(16).toString('hex');
     const metadata = { name: header(req, 'x-name', 80), file: header(req, 'x-file', 160) || 'contract.pdf', at: new Date().toISOString() };
     await store.set(id, body, { metadata });

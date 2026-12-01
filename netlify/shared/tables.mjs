@@ -5,7 +5,8 @@
  *   road_people: one row per person: who (the username in small letters = the code), name (the username as shown),
  *                done (how many steps of the road they finished), days (their free days, as JSON text),
  *                food / games / call / songs (their answers to those steps, as JSON text; call = the video call time they booked),
- *                agreed (they pressed "I agree"), note (what they wrote with their days)
+ *                agreed (they pressed "I agree"), note (what they wrote with their days),
+ *                role ('dancer' or 'videographer', chosen when they join), contract (the link to the contract they signed)
  *   road_settings: settings saved in the organiser's window, e.g. call_times (the times to book a video call)
  *   road_meta  : which one-time jobs already ran (the first fill)
  * Not a function itself: it is outside netlify/functions, and Netlify bundles it into the function that imports it.
@@ -47,6 +48,8 @@ export function tables(db) {
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS games TEXT`);
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS call TEXT`);
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS songs TEXT`);
+        await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'dancer'`);
+        await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS contract TEXT`);
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS agreed BOOLEAN NOT NULL DEFAULT false`);
         await run(db.sql`CREATE TABLE IF NOT EXISTS road_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
         await run(db.sql`CREATE TABLE IF NOT EXISTS road_meta (name TEXT PRIMARY KEY, done_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
@@ -81,6 +84,12 @@ export function tables(db) {
         if (songs.length) {
           await run(db.sql`UPDATE road_people SET done = done + 1 WHERE done >= 5`);
           console.warn('[ROAD DATABASE] Steps renumbered for the Songs step.');
+        }
+        // One time: a Contract step came in before Videographer booked (Dec 2026): that step moved one on.
+        const contract = await run(db.sql`INSERT INTO road_meta (name) VALUES ('steps-2026-12-contract') ON CONFLICT DO NOTHING RETURNING name`);
+        if (contract.length) {
+          await run(db.sql`UPDATE road_people SET done = done + 1 WHERE done >= 9`);
+          console.warn('[ROAD DATABASE] Steps renumbered for the Contract step.');
         }
       })().catch((err) => { ready = null; throw err; });
     }

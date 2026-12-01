@@ -8,10 +8,15 @@
   to = "/roadmap/?walk=1"
   status = 302
 
-# The pathway: also at /path
+# The pathway is the roadmap now: old links lead there
+[[redirects]]
+  from = "/pathway/*"
+  to = "/roadmap/"
+  status = 301
+
 [[redirects]]
   from = "/path"
-  to = "/pathway/"
+  to = "/roadmap/"
   status = 301
 
 # Short addresses: /invoice, /contracts and /about-us go to their pages

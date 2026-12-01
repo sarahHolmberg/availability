@@ -27,68 +27,6 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .error:empty { display: none; }
 :focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 
-/* The main page: the road */
-main { max-width: 480px; margin: 0 auto; padding: 18px 16px 110px; }
-main header h1 { font-size: 52px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
-h2, h3, b, .primary { font-weight: 700; letter-spacing: -.01em; }
-main header p { font-size: 15px; margin-top: 2px; }
-.mapBox { position: relative; margin-top: 22px; }
-#road { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-#road path { fill: none; stroke-linecap: round; }
-#road .todo { stroke: var(--line); stroke-width: 6; stroke-dasharray: 1 13; stroke: var(--soft); opacity: .55; }
-#road .gone { stroke: var(--go); stroke-width: 6; }
-/* The card at the top: where we are now */
-.nowCard {
-  display: grid; gap: 2px; width: 100%; margin-top: 14px; padding: 12px 14px; border-radius: 16px; text-align: left;
-  background: var(--go); color: var(--go-ink);
-}
-.nowLabel { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .9; }
-.nowCard b { font-size: 19px; line-height: 1.25; }
-.nowBar { display: flex; gap: 4px; margin-top: 8px; }
-.nowBar i { flex: 1; height: 6px; border-radius: 3px; background: var(--go-ink); opacity: .3; }
-.nowBar i.full { opacity: 1; }
-
-/* The stops. Three looks: passed (green tick), now (the big green one), still to come (grey) */
-.map { position: relative; list-style: none; display: grid; gap: 58px; }
-.stop button { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 96px; text-align: left; border-radius: 18px; }
-.stop.left button { padding-left: 6%; }
-.stop.right button { flex-direction: row-reverse; padding-right: 6%; text-align: right; }
-.pin {
-  position: relative; flex: none; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; font-size: 28px;
-  background: var(--card); border: 3px solid var(--line); box-shadow: 0 0 0 6px var(--bg);
-}
-.stop:not(.passed):not(.now) .pin { filter: grayscale(1); }
-.stop.passed .pin { border-color: var(--go); background: var(--go-soft); }
-.stop.passed .pin::after {
-  content: "✓"; position: absolute; right: -6px; top: -6px; width: 26px; height: 26px; border-radius: 50%;
-  background: var(--go); color: var(--go-ink); font-size: 15px; font-weight: 700; display: grid; place-items: center;
-  border: 2px solid var(--bg);
-}
-.stop.now .pin {
-  width: 84px; height: 84px; font-size: 38px; border: 5px solid var(--go); background: var(--card);
-  box-shadow: 0 0 0 6px var(--bg), 0 0 0 10px var(--go-soft); animation: here 1.6s ease-in-out infinite;
-}
-@keyframes here { 50% { box-shadow: 0 0 0 6px var(--bg), 0 0 0 20px var(--go-soft); } }
-.about { display: grid; min-width: 0; background: var(--bg); border-radius: 14px; padding: 8px 10px; } /* the road passes behind the text */
-.about .nr { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); }
-.stop.passed .nr { color: var(--go); }
-.about .name { font-size: 18px; line-height: 1.25; }
-.moreLink { font-size: 22px; line-height: 1; font-weight: 700; color: var(--go); margin-top: 2px; }
-.stop:not(.passed):not(.now) .about { opacity: .75; }
-.stop.now .about { background: var(--go); color: var(--go-ink); padding: 12px 14px; box-shadow: 0 8px 22px rgba(0, 0, 0, .18); }
-.stop.now .about .nr { color: inherit; font-size: 13px; }
-.stop.now .about .name { font-size: 21px; }
-.stop.now .moreLink { color: inherit; }
-.here { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
-.stop.right .here { justify-content: flex-end; }
-.chip {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px 4px 7px; border-radius: 99px;
-  background: var(--card); color: var(--ink); border: 1.5px solid var(--c); font-size: 13px; font-weight: 700;
-  overflow-wrap: anywhere; text-align: left;
-}
-.chip i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-.chip.me { border-color: var(--card); }
-
 /* More about a step (the window after a tap on a step) */
 .infoCard { max-height: calc(100dvh - 32px); overflow-y: auto; gap: 8px; }
 .bigIcon { font-size: 44px; line-height: 1; }
@@ -225,23 +163,6 @@ body.paneOpen .shade { opacity: 1; pointer-events: auto; }
 .stepper b { min-width: 1.2em; text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; }
 .stepper button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); font-size: 20px; font-weight: 700; }
 .stepper button:disabled { opacity: .3; cursor: default; }
-main header .error { margin-top: 8px; }
-
-/* The scroll effect: --k = 1 for the step in the middle of the screen, 0 far away (set by app.js) */
-html { scroll-snap-type: y proximity; }
-main header, .stop { scroll-snap-align: center; }
-main header { scroll-snap-align: start; }
-.stop { --k: 1; }
-.stop .pin { transform: scale(calc(.78 + .22 * var(--k))); transition: transform .12s linear; }
-.stop .about {
-  opacity: calc(.3 + .7 * var(--k));
-  transform: translateX(calc((1 - var(--k)) * -28px)) scale(calc(.92 + .08 * var(--k)));
-  transform-origin: left center; transition: opacity .12s linear, transform .12s linear;
-}
-.stop.right .about { transform: translateX(calc((1 - var(--k)) * 28px)) scale(calc(.92 + .08 * var(--k))); transform-origin: right center; }
-.stop:not(.passed):not(.now) .about { opacity: calc((.3 + .7 * var(--k)) * .8); }
-.infoCard .here { justify-content: center; }
-@media (prefers-reduced-motion: reduce) { html { scroll-snap-type: none; } }
 
 /* The album covers, peeking out at the bottom left, half off the screen (albums.js) */
 .albums {
@@ -310,13 +231,69 @@ body.paneOpen .albums { opacity: 0; pointer-events: none; }
 .nudgeDone { grid-column: 1; }
 .nudge > .nudgeLabel { grid-column: 1; }
 .nudgeX { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; background: rgba(0, 0, 0, .08); color: inherit; font-size: 13px; }
-/* the next step on the road: a ring that pulses */
-.stop.next .pin { box-shadow: 0 0 0 6px var(--bg), 0 0 0 9px var(--ink); animation: nextRing 1.4s ease-in-out infinite; }
-@keyframes nextRing { 50% { box-shadow: 0 0 0 6px var(--bg), 0 0 0 16px rgba(255, 255, 255, .25); } }
-body.paneOpen .nudge { display: none; }
 
-/* The walkthrough: your stop pops when you arrive on it */
-.stop.arrive .pin { animation: arrive 1.2s cubic-bezier(.2, .9, .3, 1.4); }
-.stop.arrive .chip.me { animation: arriveChip 1.2s ease-out; }
-@keyframes arrive { 0% { transform: scale(.6); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
-@keyframes arriveChip { 0% { transform: translateY(-26px); opacity: 0; } 60% { transform: translateY(3px); opacity: 1; } 100% { transform: none; } }
+/* ---------- The road in 3D (app.js) ---------- */
+html, body { height: 100%; }
+body { overflow: hidden; }
+.stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.stage.dragging { cursor: grabbing; }
+#roadCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.world { position: absolute; inset: 0; pointer-events: none; }
+.step3 {
+  position: absolute; left: 0; top: 0; transform-origin: 50% 100%; pointer-events: auto; cursor: pointer;
+  width: 250px; padding: 16px 18px; border-radius: 22px; background: var(--card); border: 1px solid var(--line);
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; text-align: left; color: var(--ink);
+  will-change: transform, opacity;
+}
+.step3 .icon { grid-row: 1 / 3; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; border: 2px solid var(--line); background: var(--bg); }
+.step3 .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+.step3 h2 { font-size: 21px; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.step3 .mark { grid-column: 1 / -1; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.step3 .mark:empty { display: none; }
+.step3.passed .icon { border-color: var(--ink); }
+.step3.here { background: var(--ink); color: var(--bg); border-color: var(--ink); box-shadow: 0 30px 80px rgba(255, 255, 255, .12); }
+.step3.here .eyebrow { color: var(--bg); }
+.step3.here .icon { border-color: var(--bg); }
+.step3.next { animation: nextPulse 1.6s ease-in-out infinite; }
+@keyframes nextPulse { 50% { box-shadow: 0 0 0 6px rgba(255, 255, 255, .25); border-color: var(--ink); } }
+.step3.arrive { animation: arrive3 1.2s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes arrive3 { 0% { filter: brightness(2); } 100% { filter: none; } }
+.step3:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.people3 { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; width: 300px; pointer-events: none; }
+.person3 { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 8px; border-radius: 99px; background: rgba(0, 0, 0, .82); border: 1.5px solid var(--c); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.person3 i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.person3.me { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.person3.me i { background: var(--bg); }
+.person3.more { --c: var(--soft); }
+.finale3 { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; font-weight: 800; font-size: 240px; line-height: .8; letter-spacing: -.055em; white-space: nowrap; pointer-events: none; text-shadow: 0 0 60px rgba(255, 255, 255, .25); }
+.topbar, .bottombar { position: absolute; left: 0; right: 0; display: flex; gap: 12px; z-index: 1001;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.topbar { top: 0; padding-top: calc(16px + env(safe-area-inset-top, 0px)); justify-content: space-between; align-items: center; }
+.logo { font-weight: 800; font-size: 28px; letter-spacing: -.055em; color: var(--ink); text-decoration: none; }
+.joinBtn { padding: 10px 18px; border-radius: 99px; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 15px; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.joinBtn.me { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.bottombar { bottom: 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); flex-direction: column; gap: 10px; pointer-events: none; }
+.bottombar > * { pointer-events: auto; }
+.bar { display: flex; gap: 4px; max-width: 520px; width: 100%; margin: 0 auto; }
+.bar i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); transition: background .4s; }
+.bar i.on { background: var(--ink); }
+.controls { display: flex; gap: 10px; max-width: 520px; width: 100%; margin: 0 auto; }
+.controls button { font-weight: 700; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 14px; min-height: 50px; padding: 0 18px; }
+.controls .next { flex: 1; background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.controls button:disabled { opacity: .35; cursor: default; }
+.bottombar .error { text-align: center; }
+/* the Days tab, the album covers and the nudge sit above the bottom bar */
+.tab { bottom: calc(118px + env(safe-area-inset-bottom)) !important; z-index: 1002; }
+.albums { bottom: calc(118px + env(safe-area-inset-bottom)) !important; z-index: 1002; }
+.nudge { bottom: calc(190px + env(safe-area-inset-bottom)) !important; z-index: 1003; }
+.pane, .shade { z-index: 1004; }
+.pane { z-index: 1005; }
+.gate { z-index: 1010; }
+/* the Join window: the role, as a toggle of two rows */
+.roles { display: grid; gap: 6px; }
+.role { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); font-weight: 700; font-size: 16px; text-align: left; }
+.role span { font-size: 20px; }
+.role[aria-checked="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+.role[aria-checked="true"]::after { content: "✓"; margin-left: auto; }
+a.primary { display: grid; place-items: center; text-decoration: none; }
+@media (max-width: 420px) { .step3 { width: 210px; padding: 13px 14px; } .step3 h2 { font-size: 18px; } .step3 .icon { width: 46px; height: 46px; font-size: 22px; } }

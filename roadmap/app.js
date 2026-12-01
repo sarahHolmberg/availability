@@ -27,7 +27,7 @@ async function readRoad(name = myName) {
   const old = name && PEOPLE.find((p) => p.name.toLowerCase() === name.toLowerCase()); // your own answers are not in this list:
   PEOPLE = data.people || [];
   const fresh = old && PEOPLE.find((p) => p.name.toLowerCase() === name.toLowerCase());  // keep them
-  if (fresh) for (const k of ["call", "games", "food", "songs", "note"]) if (old[k] !== undefined && fresh[k] === undefined) fresh[k] = old[k];
+  if (fresh) for (const k of ["call", "games", "food", "songs", "note", "contract"]) if (old[k] !== undefined && fresh[k] === undefined) fresh[k] = old[k];
   CALL_TIMES = data.callTimes || [];
   TAKEN = data.taken || [];
 }
@@ -77,7 +77,7 @@ let folk = [];      // everybody on the road, from the database
 
 /** Put everybody together from PEOPLE (the database), and find you among them. */
 function gather() {
-  folk = PEOPLE.map((p) => ({ name: p.name, list: listDays(p.days), done: Number(p.done) || 0, agreed: !!p.agreed,
+  folk = PEOPLE.map((p) => ({ name: p.name, list: listDays(p.days), done: Number(p.done) || 0, agreed: !!p.agreed, role: p.role || "dancer", contract: p.contract || null,
     answers: { call: p.call || null, food: p.food || null, games: p.games || null, songs: p.songs || null } }));
   me = (myName && folk.find((p) => p.name.toLowerCase() === myName.toLowerCase())) || null;
   folk.forEach((p, i) => {
@@ -113,60 +113,221 @@ const nowAt = () => (me ? me.done : 0);
 const allStops = () => [{ icon: "🚩", title: "Start" }, ...STEPS];
 const stepName = (i) => (i ? `Step ${i} of ${STEPS.length}` : "Start");
 
-let panned = false; // has the page already panned to your step once?
-/** The stops of the road. Passed stops get a tick, the stop we are at NOW is the big green one, the rest is still grey. */
-function drawMap() {
-  const map = $("map"), now = nowAt(), stops = allStops(), next = nextFor(me);
-  map.textContent = "";
-  $("sub").textContent = me ? `Hi ${me.name}` : "";
+/** A name as shown everywhere, with 🎥 for a videographer. */
+const label = (p) => (p.name || "") + (p.role === "videographer" ? " 🎥" : "");
 
-  // The card at the top: where we are now, and a bar with one piece per step
-  const card = $("now");
-  card.textContent = "";
-  card.append(el("span", "nowLabel", "📍 You are here"), el("b", "", now ? `${stepName(now)}: ${stops[now].title}` : "The start"));
-  const bar = el("span", "nowBar");
-  STEPS.forEach((_, i) => bar.append(el("i", i < now ? "full" : "")));
-  card.append(bar);
-  card.onclick = () => map.children[now].scrollIntoView({ behavior: "smooth", block: "center" });
+// ------------------------------ The road in 3D ------------------------------
+// The road runs from the horizon towards you; every step stands on it as a card, with who is there above it, and
+// :fouR at the far end. Next / Back / Play (or pulling the road down) move the camera; tapping a step opens it.
+const GAP = 12, FIRST = 9, AHEAD = 7, CAM_H = 3.4, ROAD_W = 4.2, FAR = 120;
+const roadX = (z) => 3.4 * Math.sin(z * 0.043) + 1.6 * Math.sin(z * 0.011); // the road winds gently
+const stepZ = (i) => FIRST + i * GAP;
+const STOPS = allStops(), N = STOPS.length;                                 // N = the end of the road (:fouR)
+const END_Z = stepZ(N - 1) + GAP * 2.2;
+const camAt = (i) => (i >= N ? END_Z - 16 : stepZ(i) - AHEAD);
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const R3 = { at: 0, pull: 0, cam: camAt(0), camX: 0, W: 0, H: 0, F: 0, HOR: 0, cards: [], tags: [], finale: null, ctx: null, dragging: false, dragged: false };
 
-  stops.forEach((s, i) => {
-    const here = folk.filter((p) => p.done === i && (i > 0 || p === me) && !(s.agree && p.agreed)); // a person who has not started only shows to themselves; on the agree step, who agreed shows with a tick
-    if (!me && i === 0) here.unshift({ name: "You", colour: "var(--go)", you: true }); // not typed a username yet: you stand at the start
-    const row = el("li", "stop " + (i % 2 ? "right" : "left") + (i < now ? " passed" : i === now ? " now" : "") + (next && next.todo && next.i === i ? " next" : ""));
-    const btn = el("button"); btn.type = "button";
-    btn.addEventListener("click", () => info(i));
-    const pin = el("span", "pin", s.icon);
-    const body = el("span", "about");
-    body.append(el("span", "nr", i === now ? "📍 You are here" : i < now ? `✓ ${stepName(i)}` : stepName(i)),
-      el("b", "name", s.title));
-    if (here.length) {
-      const who = el("span", "here");
-      for (const p of here) {
-        const chip = el("span", "chip" + (p === me || p.you ? " me" : ""));
-        chip.style.setProperty("--c", p.colour);
-        chip.append(el("i"), p === me ? `${p.name} (you)` : p.name);
-        who.append(chip);
-      }
-      body.append(who);
-    }
-    if (s.agree) { // everyone who agreed, with a tick
-      const ok = folk.filter((p) => p.agreed);
-      if (ok.length) {
-        const row = el("span", "here agreedRow");
-        for (const p of ok) { const chip = el("span", "chip ok" + (p === me ? " me" : "")); chip.style.setProperty("--c", p.colour); chip.append("✓ ", p === me ? `${p.name} (you)` : p.name); row.append(chip); }
-        body.append(row);
-      }
-    }
-    if (s.form || s.agree) body.append(el("span", "moreLink", (me && (s.agree ? me.agreed : answered(me, s.form.key))) ? "✓" : "›")); // a step to do
-    btn.append(pin, body);
-    row.append(btn);
-    map.append(row);
+function buildRoad() {
+  const world = $("world");
+  R3.ctx = $("roadCanvas").getContext("2d");
+  R3.camX = roadX(R3.cam + 12);
+  R3.cards = STOPS.map((s, i) => {
+    const b = el("button", "step3"); b.type = "button";
+    b.innerHTML = `<span class="icon" aria-hidden="true">${s.icon}</span><span class="eyebrow">${i ? `Step ${i}` : "Start"}</span><h2></h2><span class="mark"></span>`;
+    b.querySelector("h2").textContent = s.title;
+    b.setAttribute("aria-label", s.title);
+    b.addEventListener("click", () => { if (!R3.dragged) openStop(i); });
+    world.append(b);
+    return b;
   });
-  drawRoad(now);
-  focusSteps();
-  if (!panned && now > 0) { panned = true; setTimeout(() => map.children[now]?.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" }), 400); } // pan to where you are
+  R3.tags = STOPS.map(() => { const t = el("div", "people3"); world.append(t); return t; });
+  R3.finale = el("div", "finale3", ":fouR"); R3.finale.setAttribute("aria-hidden", "true"); world.append(R3.finale);
+  for (let i = 0; i <= N; i++) $("bar").append(el("i"));
+  sizeRoad();
+  addEventListener("resize", sizeRoad);
+  requestAnimationFrame(frame3);
+}
+function sizeRoad() {
+  const c = $("roadCanvas"), dpr = Math.min(devicePixelRatio || 1, 2);
+  R3.W = c.clientWidth; R3.H = c.clientHeight;
+  c.width = Math.round(R3.W * dpr); c.height = Math.round(R3.H * dpr);
+  R3.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  R3.F = Math.min(R3.W, R3.H * 1.1) * 0.95; R3.HOR = R3.H * 0.16;
+}
+function project(x, z, y = 0) {
+  const dz = z - R3.cam;
+  if (dz < 0.35) return null;
+  return { x: R3.W / 2 + ((x - R3.camX) * R3.F) / dz, y: R3.HOR + ((CAM_H - y) * R3.F) / dz, k: R3.F / dz, dz };
+}
+
+/** Tap a step: the Days step opens the calendar, the start opens Join (until you joined), every other step its window. */
+function openStop(i) {
+  view(i);
+  stopPlay();
+  setTimeout(() => {
+    if (i === 1) return pane(true);
+    if (i === 0 && !me) return askCode();
+    info(i);
+  }, calm.matches ? 0 : 350);
+}
+
+/** Move the camera to a step (N = the end of the road). */
+function view(i) {
+  R3.at = Math.max(0, Math.min(N, i));
+  [...$("bar").children].forEach((b, n) => b.classList.toggle("on", n <= R3.at));
+  $("back").disabled = R3.at === 0;
+  $("fwd").disabled = R3.at === N;
+}
+$("fwd").addEventListener("click", () => { stopPlay(); view(R3.at + 1); });
+$("back").addEventListener("click", () => { stopPlay(); view(R3.at - 1); });
+let playTimer = 0;
+function stopPlay() { clearInterval(playTimer); playTimer = 0; $("play").textContent = "Play"; }
+$("play").addEventListener("click", () => {
+  if (playTimer) return stopPlay();
+  if (R3.at === N) view(0);
+  $("play").textContent = "Pause";
+  playTimer = setInterval(() => { view(R3.at + 1); if (R3.at === N) stopPlay(); }, 2200);
+});
+// Pull: catch the road and drag it down towards you to go forward, up to go back.
+let pullFrom = 0;
+$("stage").addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".controls, .topbar")) return;
+  R3.dragging = true; R3.dragged = false; pullFrom = e.clientY;
+  $("stage").classList.add("dragging");
+});
+addEventListener("pointermove", (e) => {
+  if (!R3.dragging) return;
+  const dy = e.clientY - pullFrom;
+  if (Math.abs(dy) > 6) { R3.dragged = true; stopPlay(); }
+  R3.pull = Math.max(camAt(0) - camAt(R3.at) - 4, Math.min(camAt(N) - camAt(R3.at) + 4, dy * (GAP / 170)));
+});
+const letGo = () => {
+  if (!R3.dragging) return;
+  R3.dragging = false; $("stage").classList.remove("dragging");
+  const z = camAt(R3.at) + R3.pull;
+  let best = 0;
+  for (let i = 0; i <= N; i++) if (Math.abs(camAt(i) - z) < Math.abs(camAt(best) - z)) best = i;
+  R3.cam = z; R3.pull = 0; view(best);
+  setTimeout(() => { R3.dragged = false; }, 0);
+};
+addEventListener("pointerup", letGo);
+addEventListener("pointercancel", letGo);
+let wheelLock = 0;
+$("stage").addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (Date.now() < wheelLock || Math.abs(e.deltaY) < 8) return;
+  wheelLock = Date.now() + 550;
+  stopPlay(); view(R3.at + (e.deltaY < 0 ? 1 : -1)); // pulling down = forward
+}, { passive: false });
+addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea") || document.body.classList.contains("paneOpen") || !$("info").hidden || !$("gate").hidden) return;
+  if (["ArrowUp", "ArrowRight", "PageDown"].includes(e.key)) { e.preventDefault(); stopPlay(); view(R3.at + 1); }
+  if (["ArrowDown", "ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); stopPlay(); view(R3.at - 1); }
+});
+
+function frame3() {
+  const target = camAt(R3.at) + R3.pull;
+  R3.cam += calm.matches || R3.dragging ? target - R3.cam : (target - R3.cam) * 0.07;
+  const lookX = roadX(R3.cam + 12);
+  R3.camX += calm.matches ? lookX - R3.camX : (lookX - R3.camX) * 0.08;
+  paintRoad();
+  placeOnRoad();
+  requestAnimationFrame(frame3);
+}
+function paintRoad() {
+  const ctx = R3.ctx, { W, H, HOR } = R3, now = nowAt();
+  ctx.clearRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W / 2, HOR, 0, W / 2, HOR, Math.max(W, H) * 0.7);
+  g.addColorStop(0, "rgba(255,255,255,0.10)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const STEP = 0.5, walkedTo = stepZ(now);
+  let prev = null;
+  for (let z = Math.max(R3.cam + 0.4, 0); z < Math.min(R3.cam + FAR, END_Z + 2); z += STEP) {
+    const cx = roadX(z), L = project(cx - ROAD_W / 2, z), R = project(cx + ROAD_W / 2, z);
+    if (!L || !R) continue;
+    const fog = Math.max(0, 1 - (z - R3.cam) / FAR);
+    if (prev) {
+      ctx.fillStyle = `rgba(30,30,30,${0.35 + 0.65 * fog})`;
+      ctx.beginPath(); ctx.moveTo(prev.L.x, prev.L.y); ctx.lineTo(prev.R.x, prev.R.y); ctx.lineTo(R.x, R.y); ctx.lineTo(L.x, L.y); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = `rgba(255,255,255,${0.15 + 0.75 * fog})`;
+      ctx.lineWidth = Math.max(1, 0.06 * L.k);
+      ctx.beginPath(); ctx.moveTo(prev.L.x, prev.L.y); ctx.lineTo(L.x, L.y); ctx.moveTo(prev.R.x, prev.R.y); ctx.lineTo(R.x, R.y); ctx.stroke();
+      const C = project(cx, z), PC = project(roadX(z - STEP), z - STEP), walked = z < walkedTo; // solid where you have walked
+      if (C && PC && (walked || Math.floor(z / 1.5) % 2 === 0)) {
+        ctx.strokeStyle = `rgba(255,255,255,${(walked ? 0.95 : 0.5) * fog})`;
+        ctx.lineWidth = Math.max(1, (walked ? 0.12 : 0.07) * C.k);
+        ctx.beginPath(); ctx.moveTo(PC.x, PC.y); ctx.lineTo(C.x, C.y); ctx.stroke();
+      }
+    }
+    prev = { L, R };
+  }
+  STOPS.forEach((_, i) => { // a ring on the road at every step, filled up to where you are
+    const z = stepZ(i), p = project(roadX(z), z);
+    if (!p || p.dz > FAR) return;
+    const fog = Math.max(0, 1 - p.dz / FAR), rx = 0.9 * p.k, ry = rx * (CAM_H / p.dz) * 0.9 + rx * 0.08;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, Math.max(1, ry), 0, 0, Math.PI * 2);
+    ctx.fillStyle = i <= now ? `rgba(255,255,255,${0.9 * fog})` : "rgba(0,0,0,0.6)";
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, 0.08 * p.k); ctx.strokeStyle = `rgba(255,255,255,${0.8 * fog})`; ctx.stroke();
+  });
+}
+function put(node, p, s, fade, z) {
+  node.style.visibility = fade > 0.02 ? "visible" : "hidden";
+  node.style.opacity = Math.max(0, fade).toFixed(3);
+  node.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%) scale(${s.toFixed(3)})`;
+  node.style.zIndex = String(z);
+}
+function placeOnRoad() {
+  const base = Math.min(1, R3.W / 520);
+  R3.cards.forEach((card, i) => {
+    const z = stepZ(i), p = project(roadX(z), z, 0.15), tag = R3.tags[i];
+    if (!p || p.dz > FAR * 0.85) { card.style.visibility = tag.style.visibility = "hidden"; return; }
+    const s = Math.min(1.1, 3 / Math.pow(p.dz, 0.62)) * base;
+    const fade = Math.min(1, (FAR * 0.85 - p.dz) / 30) * Math.min(1, (p.dz - 0.8) / 2.5);
+    const zi = 1000 - Math.round(p.dz * 4);
+    put(card, p, s, fade, zi);
+    card.tabIndex = fade > 0.3 ? 0 : -1;
+    put(tag, { x: p.x, y: p.y - card.offsetHeight * s - 8 }, Math.min(1, Math.max(0.62, s * 1.05)), tag.childElementCount ? fade : 0, zi + 1);
+  });
+  const p = project(roadX(END_Z), END_Z, 0);
+  if (p) put(R3.finale, p, Math.max(0.12, Math.min(1.6, 5.5 / Math.pow(p.dz, 0.85))) * base, Math.min(1, (p.dz - 1) / 4), 900 - Math.round(p.dz));
+  else R3.finale.style.visibility = "hidden";
+}
+
+let panned = false; // has the camera already gone to your step once?
+/** Bring the road up to date: which step is yours, the next one, who is where, the Join button. */
+function drawMap() {
+  if (!R3.cards.length) buildRoad();
+  const now = nowAt(), next = nextFor(me);
+  $("joinBtn").textContent = me ? label(me) : "Join";
+  $("joinBtn").classList.toggle("me", !!me);
+  STOPS.forEach((s, i) => {
+    const card = R3.cards[i];
+    card.classList.toggle("here", i === now);
+    card.classList.toggle("passed", i < now);
+    card.classList.toggle("next", !!(next && next.todo && next.i === i));
+    const done = me && (s.agree ? me.agreed : s.contract ? !!me.contract : s.form ? answered(me, s.form.key) : false);
+    card.querySelector(".mark").textContent = i === now ? "📍 You are here" : done ? "✓" : "";
+    // who is there, above the step
+    const tag = R3.tags[i];
+    tag.textContent = "";
+    const here = folk.filter((p) => p.done === i && (i > 0 || p === me) && !(s.agree && p.agreed));
+    if (!me && i === 0) here.unshift({ name: "You", you: true });
+    const ok = s.agree ? folk.filter((p) => p.agreed) : [];
+    const chips = [...here.map((p) => [p, ""]), ...ok.map((p) => [p, "✓ "])];
+    chips.slice(0, 5).forEach(([p, pre]) => {
+      const c = el("span", "person3" + (p === me || p.you ? " me" : ""));
+      c.style.setProperty("--c", p.colour || "var(--ink)");
+      c.append(el("i"), pre + (p === me ? `${label(p)} (you)` : label(p)));
+      tag.append(c);
+    });
+    if (chips.length > 5) { const m = el("span", "person3 more", `+${chips.length - 5}`); tag.append(m); }
+  });
+  if (!panned) { panned = true; R3.cam = camAt(0); view(now); } // glide from the start to where you are
   if (shownStep !== null) info(shownStep); // the step window is open: bring it up to date
 }
+$("joinBtn").addEventListener("click", () => askCode());
 
 // ------------------------------ More about a step (tap a step) ------------------------------
 let shownStep = null; // the step whose window is open, or null
@@ -182,13 +343,14 @@ function info(i) {
     for (const p of here) {
       const chip = el("span", "chip" + (p === me ? " me" : ""));
       chip.style.setProperty("--c", p.colour);
-      chip.append(el("i"), p.name);
+      chip.append(el("i"), label(p));
       who.append(chip);
     }
     box.append(who);
   }
   if (s.form) box.append(answerForm(s.form));
   if (s.agree) box.append(agreeBox(i));
+  if (s.contract) box.append(contractBox(i));
   const close = el("button", "link", "Close"); close.type = "button";
   close.addEventListener("click", () => { closeInfo(); stopWalk(); });
   box.append(close);
@@ -276,7 +438,7 @@ function agreeBox(i) {
   const ok = folk.filter((p) => p.agreed);
   if (ok.length) {
     const row = el("div", "here");
-    for (const p of ok) { const chip = el("span", "chip ok" + (p === me ? " me" : "")); chip.style.setProperty("--c", p.colour); chip.append("✓ ", p.name); row.append(chip); }
+    for (const p of ok) { const chip = el("span", "chip ok" + (p === me ? " me" : "")); chip.style.setProperty("--c", p.colour); chip.append("✓ ", label(p)); row.append(chip); }
     box.append(row);
   }
   if (!me) {
@@ -301,11 +463,29 @@ function agreeBox(i) {
   return box;
 }
 
+/** The contract step: once you reach it, "Sign the contract" opens the contract signer with our contract and your name. */
+function contractBox(i) {
+  const box = el("div", "answer agree");
+  if (!me) {
+    const b = el("button", "primary", "Join"); b.type = "button";
+    b.addEventListener("click", () => askCode());
+    box.append(b);
+  } else if (me.contract) {
+    box.append(el("p", "ok", "✓ Signed"));
+  } else if (me.done >= i - 1) {
+    const a = el("a", "primary", "Sign the contract");
+    a.href = `/contract-signer/?for=${encodeURIComponent(me.name)}`;
+    box.append(a);
+  }
+  return box;
+}
+
 // ------------------------------ The nudge: after each step, on to the next ------------------------------
 // The dancer's own steps, in order. When the next one is ours (the call itself, tickets, videographer), they are done
 // for now and the card says so.
 const stepOf = (test) => STEPS.findIndex(test) + 1; // the stop number on the road (0 = Start)
 const AGREE = stepOf((s) => s.agree);
+const CONTRACT = stepOf((s) => s.contract);
 
 /** What this person should do next: { todo: true, i: stop number }, or { wait: true } when it is our turn. */
 function nextFor(p) {
@@ -314,11 +494,13 @@ function nextFor(p) {
   for (const key of ["call", "games", "food", "songs"]) if (!answered(p, key)) return { todo: true, i: stepOf((s) => s.form && s.form.key === key) };
   if (p.done < AGREE - 1) return { wait: true };   // the video call: with us
   if (!p.agreed) return { todo: true, i: AGREE };
+  if (p.done < CONTRACT - 1) return { wait: true };  // the tickets: ours
+  if (!p.contract) return { todo: true, i: CONTRACT };
   return { wait: true, end: true };
 }
 
 /** The dancer's own steps, done or not (for the dots on the card). */
-const ownSteps = (p) => [p.list.length > 0, answered(p, "call"), answered(p, "games"), answered(p, "food"), answered(p, "songs"), p.agreed];
+const ownSteps = (p) => [p.list.length > 0, answered(p, "call"), answered(p, "games"), answered(p, "food"), answered(p, "songs"), p.agreed, !!p.contract];
 
 /** The card at the bottom, as few words as possible and never pushy: "✓ Saved", a row of dots (one per step of
  *  theirs, filled when done), and the next step as a suggestion ("Next?"), or that they are all set for now. */
@@ -376,58 +558,20 @@ function stopWalk() {
 
 /** After a step in the walkthrough: pan to your new place on the road (you can see yourself move), then the next. */
 function walkOn() {
-  const stop = $("map").children[nowAt()];
-  if (stop) {
-    stop.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
-    stop.classList.add("arrive");
-    setTimeout(() => stop.classList.remove("arrive"), 1600);
-  }
-  setTimeout(walkStep, calm.matches ? 300 : 1500);
+  const card = R3.cards[nowAt()];
+  view(nowAt()); // the camera moves along the road to your new place
+  if (card) { card.classList.add("arrive"); setTimeout(() => card.classList.remove("arrive"), 1600); }
+  setTimeout(walkStep, calm.matches ? 300 : 1700);
 }
 
 /** Open a step: the Days pane for the days, otherwise pan the road to the step and open its window. */
 function goTo(i) {
   $("nudge").hidden = true;
   closeInfo();
-  if (i === 1) return pane(true);
   pane(false);
-  $("map").children[i]?.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
-  setTimeout(() => info(i), calm.matches ? 0 : 450);
+  view(i); // the camera moves to the step first, then it opens
+  setTimeout(() => (i === 1 ? pane(true) : info(i)), calm.matches ? 0 : 900);
 }
-
-/** The line that joins the stops: it winds from circle to circle, solid green as far as upTo, dotted after that. */
-function drawRoad(upTo) {
-  const map = $("map"), road = $("road"), box = map.getBoundingClientRect();
-  const at = [...map.querySelectorAll(".pin")].map((p) => { const r = p.getBoundingClientRect(); return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2]; });
-  const line = (pts) => pts.map(([x, y], i) => {
-    if (!i) return `M${x} ${y}`;
-    const [px, py] = pts[i - 1], mid = (py + y) / 2;
-    return `C${px} ${mid} ${x} ${mid} ${x} ${y}`;
-  }).join(" ");
-  road.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
-  road.querySelector(".todo").setAttribute("d", line(at));
-  road.querySelector(".gone").setAttribute("d", line(at.slice(0, upTo + 1)));
-}
-addEventListener("resize", () => drawMap());
-
-// The scroll effect: the step in the middle of the screen is full size; the further a step is from the middle, the
-// smaller and fainter it is, and its card slides in from its own side. So scrolling feels like panning along the road.
-// (The page also snaps gently onto the nearest step when scrolling stops: style.css, scroll-snap.)
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
-let focusQueued = false;
-function focusSteps() {
-  focusQueued = false;
-  const mid = innerHeight / 2;
-  for (const stop of $("map").children) {
-    const r = stop.getBoundingClientRect();
-    const k = calm.matches ? 1 : Math.max(0, 1 - Math.abs(r.top + r.height / 2 - mid) / (innerHeight * 0.55)); // 1 = in the middle
-    stop.style.setProperty("--k", (k * k * (3 - 2 * k)).toFixed(3)); // smooth in and out
-  }
-}
-const queueFocus = () => { if (!focusQueued) { focusQueued = true; requestAnimationFrame(focusSteps); } };
-addEventListener("scroll", queueFocus, { passive: true });
-addEventListener("resize", queueFocus);
-
 
 // ------------------------------ The side pane ------------------------------
 function pane(open) {
@@ -458,7 +602,7 @@ function draw() {
     return s;
   };
   row("var(--go)", me ? `You (${me.name})` : "You", "", true).id = "myDays";
-  for (const p of others) if (p.list.length) row(p.colour, p.name, inWords(p.list));
+  for (const p of others) if (p.list.length) row(p.colour, label(p), inWords(p.list));
   if (!legend.children.length) row("var(--line)", "Nobody yet", "Be the first");
 
   // The months. Under a day: one dot per person who is free, in that person's colour
@@ -587,8 +731,15 @@ function open(name) {
 }
 
 let afterCode = null; // what to do once the username is accepted (send the days), or null
+let role = "dancer";
+function setRole(r) {
+  role = r;
+  document.querySelectorAll(".role").forEach((b) => b.setAttribute("aria-checked", b.dataset.role === r));
+}
+document.querySelectorAll(".role").forEach((b) => b.addEventListener("click", () => setRole(b.dataset.role)));
 function askCode(then) {
   afterCode = then || null;
+  setRole("dancer"); // always Dancer to begin with
   $("gate").hidden = false; $("gateError").textContent = ""; $("code").value = ""; $("code").focus();
 }
 $("gateClose").addEventListener("click", () => { $("gate").hidden = true; if (walking && !me) walking = false; });
@@ -609,7 +760,8 @@ $("gateForm").addEventListener("submit", async (e) => {
   if (!typed) return wrong("Type your username first.");
   btn.disabled = true; $("gateError").textContent = "";
   try {
-    const { person } = await api({ action: "check", name: typed }); // the database knows who is on the list
+    await api({ action: "check", name: typed });                         // the database knows who is on the list
+    const { person } = await api({ action: "join", name: typed, role });  // and keeps the role
     await readRoad(person.name).catch(() => {});                   // the road as this person sees it
     keep(person);
     const then = afterCode; afterCode = null;
@@ -694,7 +846,7 @@ try { adminKey = sessionStorage.getItem("availability.key") || ""; } catch {}
 function secret() {
   console.log("[SECRET] the organiser's window opens");
   $("read").hidden = false; $("readMsg").textContent = "";
-  if (adminKey) admin({ action: "admin-list" }); else { $("adminList").textContent = ""; $("adminAdd").hidden = true; $("adminTimes").hidden = true; $("adminForm").hidden = false; $("adminKey").focus(); }
+  if (adminKey) admin({ action: "admin-list" }); else { $("adminList").textContent = ""; $("adminAdd").hidden = true; $("adminTimes").hidden = true; $("adminContract").hidden = true; $("adminForm").hidden = false; $("adminKey").focus(); }
 }
 
 /** One organiser action on the database; then the list is drawn again and the road follows. */
@@ -704,6 +856,7 @@ async function admin(body) {
   try {
     const { people, callTimes } = await api({ ...body, key: adminKey });
     if (callTimes) drawTimes(callTimes);
+    showContract();
     try { sessionStorage.setItem("availability.key", adminKey); } catch {}
     $("adminForm").hidden = true; $("adminAdd").hidden = false;
     drawAdmin(people);
@@ -731,9 +884,11 @@ function drawAdmin(people) {
     minus.addEventListener("click", () => move(-1)); plus.addEventListener("click", () => move(1));
     del.addEventListener("click", () => { if (confirm(`Remove ${p.name}? Their username stops working and their days are deleted.`)) admin({ action: "admin-remove", name: p.name }); });
     step.append(minus, el("b", "", String(p.done)), plus);
-    row.append(el("b", "who", p.name), step,
+    row.append(el("b", "who", label(p)), step,
       el("p", "soft", p.done ? `${stepName(p.done)}: ${(stops[p.done] || stops[stops.length - 1]).title}` : "Not started"),
       el("p", "", p.days.length ? `📅 ${inWords(p.days)}` : "📅 no days yet"));
+    if (p.role === "videographer") row.append(el("p", "", "🎥 videographer"));
+    if (p.contract) { const a = el("a", "", "📄 signed contract"); a.href = p.contract; a.target = "_blank"; const line = el("p"); line.append(a); row.append(line); }
     if (p.call) row.append(el("p", "", `🗓️ ${[...(p.call.times || []).map(timeWords), p.call.other].filter(Boolean).join(" · ")}`));
     if (p.games) row.append(el("p", "", `🎳 ${answerWords(p.games)}`));
     if (p.food) row.append(el("p", "", `🍔 ${answerWords(p.food)}`));
@@ -759,6 +914,26 @@ function drawTimes(times) {
     list.append(chip);
   }
 }
+/** The contract the dancers sign: which one is uploaded, and uploading a new one. */
+async function showContract() {
+  $("adminContract").hidden = false;
+  try {
+    const r = await fetch("/api/contract?template=1&info=1", { cache: "no-store" });
+    const d = await r.json().catch(() => ({}));
+    $("contractNow").textContent = r.ok ? `✓ ${d.file}${d.at ? " · " + new Date(d.at).toLocaleDateString("en-GB") : ""}` : "None yet";
+  } catch { $("contractNow").textContent = ""; }
+}
+$("contractUp").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = $("contractFile").files[0];
+  if (!f) return;
+  $("contractNow").textContent = "Uploading…";
+  const r = await fetch("/api/contract?template=1", { method: "POST", headers: { "Content-Type": "application/pdf", "X-Key": adminKey, "X-File": encodeURIComponent(f.name) }, body: f });
+  const d = await r.json().catch(() => ({}));
+  $("contractFile").value = "";
+  if (!r.ok) { $("contractNow").textContent = d.error || "Not uploaded."; return; }
+  showContract();
+});
 $("timeAdd").addEventListener("submit", (e) => {
   e.preventDefault();
   const t = $("timeNew").value; // "2026-11-25T18:00"

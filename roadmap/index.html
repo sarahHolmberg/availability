@@ -14,20 +14,24 @@
 </head>
 <body>
 
-<!-- The main page: the road to the dance meet -->
-<main>
-  <header>
-    <h1 id="title">:fouR</h1>
-    <p id="sub" class="soft"></p>
-    <p id="dataError" class="error" role="alert"></p>
-    <!-- Where we are now: tap it to jump to that step -->
-    <button id="now" class="nowCard" type="button"></button>
-  </header>
-  <div class="mapBox">
-    <svg id="road" aria-hidden="true" preserveAspectRatio="none"><path class="todo"/><path class="gone"/></svg>
-    <ol id="map" class="map"></ol>
+<!-- The main page: the road to the dance meet, in 3D, coming towards you (app.js: the road) -->
+<div id="stage" class="stage">
+  <canvas id="roadCanvas" aria-hidden="true"></canvas>
+  <div id="world" class="world"></div>
+  <div class="topbar">
+    <a class="logo" href="/" aria-label=":fouR home" id="title">:fouR</a>
+    <button id="joinBtn" class="joinBtn" type="button">Join</button>
   </div>
-</main>
+  <div class="bottombar">
+    <p id="dataError" class="error" role="alert"></p>
+    <div id="bar" class="bar" aria-hidden="true"></div>
+    <div class="controls">
+      <button id="back" type="button" aria-label="Back one step">‹</button>
+      <button id="play" type="button">Play</button>
+      <button id="fwd" class="next" type="button">Next ›</button>
+    </div>
+  </div>
+</div>
 
 <!-- The songs picked to dance to: album covers peeking out at the bottom left (albums.js, ALBUMS in config.js) -->
 <button id="albums" class="albums" type="button">
@@ -82,11 +86,15 @@
 <!-- The username -->
 <div id="gate" class="gate" hidden>
   <form id="gateForm" class="card" autocomplete="off">
-    <h2>Your username</h2>
+    <h2>Join</h2>
     <input id="code" inputmode="text" autocapitalize="none" autocorrect="off" spellcheck="false"
            placeholder="Your username" aria-label="Your username" enterkeyhint="go" maxlength="31">
+    <div class="roles" role="radiogroup" aria-label="Role">
+      <button type="button" class="role" role="radio" data-role="dancer" aria-checked="true"><span>💃</span> Dancer</button>
+      <button type="button" class="role" role="radio" data-role="videographer" aria-checked="false"><span>🎥</span> Videographer</button>
+    </div>
     <p id="gateError" class="error" role="alert"></p>
-    <button class="primary" type="submit">Continue</button>
+    <button class="primary" type="submit">Join</button>
     <button id="gateClose" class="link" type="button">Not now</button>
   </form>
 </div>
@@ -106,6 +114,14 @@
       <form id="timeAdd" class="adminLine">
         <input id="timeNew" type="datetime-local" aria-label="New video call time">
         <button class="primary" type="submit">Add</button>
+      </form>
+    </div>
+    <div id="adminContract" class="adminTimes" hidden>
+      <h3>✍️ Contract to sign</h3>
+      <p id="contractNow" class="soft"></p>
+      <form id="contractUp" class="adminLine">
+        <input id="contractFile" type="file" accept="application/pdf,.pdf" aria-label="The contract (PDF)">
+        <button class="primary" type="submit">Upload</button>
       </form>
     </div>
     <div id="adminList"></div>

@@ -7,10 +7,9 @@ The :fouR website, in the :fouR look (black, white, heavy letters; `logo.png` an
 | Address | What it is | Files |
 |---|---|---|
 | `/` | The landing page: the logo, big, with white labels on it that link to roadmap, contracts, invoices, about us and contact (an email to colonfour@proton.me) | `index.html` |
-| `/roadmap/` | The road to the dance meet and the available days | `roadmap/`, `config.js` |
+| `/roadmap/` (also `/pathway`, `/path`) | The road to the dance meet in 3D, coming towards you, ending at :fouR | `roadmap/`, `config.js` |
 | `/contract-signer/` (also `/contracts`) | Upload a contract (PDF), sign it with your finger, send it | `contract-signer/` |
 | `/about/` (also `/about-us`) | About us: who we are, our question, until 2028 | `about/index.html` |
-| `/pathway/` (also `/path`) | The roadmap as a 3D road coming towards you, ending at :fouR; who is where above every step (from the database) | `pathway/index.html` |
 | `/invoices/` (also `/invoice`) | How we handle invoices for our dancers (one sentence for now) | `invoices/index.html` |
 
 The old GitHub address shows "Redirecting you to colon-four.netlify.app/roadmap", counts down 5 seconds and goes
@@ -40,6 +39,17 @@ Anyone with the page can upload, so keep the page's address to the people who ne
 # The roadmap (/roadmap/)
 
 ## What the page does
+
+- **The road in 3D:** the steps stand on a road that runs from :fouR on the horizon towards you, with who is where
+  above every step (videographers have 🎥 after their name). **Next ›**, **‹**, **Play**, or pulling the road down
+  moves you along; **tapping a step opens it**: Days opens the calendar with everybody's days, Games the games form,
+  and so on.
+- **Join** (top right): the username (it must be on the list) and the role, **Dancer** (always on to begin with) or
+  **Videographer**.
+- **Contract** (before Videographer booked): once a dancer reaches it, **Sign the contract** opens the contract
+  signer with your contract (upload it in the organiser's window) and their name; signing moves them on and you get
+  the signed copy by email.
+
 
 - **The main page is the road**: first the steps the dancer does (days shown, book the video call, games, food
   preference, songs, video call, everybody agreed), then ours (tickets bought, videographer booked); at each stop, the people

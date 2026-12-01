@@ -20,6 +20,7 @@ const MONTHS_SHOWN = ["2026-12", "2027-01"];
 //     picks = the choices to tick (for the call: the times you set in the organiser's window), pickKey = under which
 //     name they are saved, fields = the boxes to write in, one = only one choice, all = every box must be filled.
 //   agree = the "I agree" step: everyone who agreed is shown on it.
+//   contract = the step where they sign the contract (the contract signer opens with your contract and their name).
 // What the dancer does moves them on by itself. If the steps move, change STEP in netlify/functions/road.mjs too.
 const STEPS = [
   { icon: "📅", title: "Days shown" },
@@ -41,6 +42,7 @@ const STEPS = [
   { icon: "📞", title: "Video call" },
   { icon: "🤝", title: "Everybody agreed", agree: true },
   { icon: "🎫", title: "Tickets bought" },
+  { icon: "✍️", title: "Contract", contract: true }, // they sign the contract you uploaded in the organiser's window
   { icon: "🎥", title: "Videographer booked" },
 ];
 

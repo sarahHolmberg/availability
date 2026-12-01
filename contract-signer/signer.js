@@ -11,6 +11,7 @@
 // Send: the signed PDF is stored (Netlify Blobs, function /api/contract) and the link is emailed through Web3Forms,
 // the same way as everything else on the site (WEB3FORMS_KEY in /config.js). You can also download it.
 const $ = (id) => document.getElementById(id);
+const FOR = new URLSearchParams(location.search).get("for"); // from the roadmap's Contract step: the dancer's username
 pdfjsLib.GlobalWorkerOptions.workerSrc = "/contract-signer/lib/pdf.worker.min.js";
 
 const SIG_HEIGHT = 34;  // CHANGE HERE: the height of the signature on the paper, in points (72 = one inch)
@@ -277,7 +278,11 @@ $("send").addEventListener("click", async () => {
     const data = await res.json().catch(() => ({}));
     console.log("[CONTRACT] stored:", res.status, data);
     if (!res.ok || !data.url) throw new Error(data.error || `The server answered ${res.status}.`);
-    await mail(`${TITLE}: contract signed by ${signer}`, { Name: signer, Contract: fileName, "Signed contract": data.url });
+    await mail(`${TITLE}: contract signed by ${signer}`, { Name: signer, ...(FOR ? { Username: FOR } : {}), Contract: fileName, "Signed contract": data.url });
+    if (FOR) { // the roadmap: mark the step as done
+      const r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "contract", name: FOR, url: data.url }) });
+      console.log("[CONTRACT] roadmap:", r.status);
+    }
     $("sent").hidden = false;
   } catch (err) {
     console.error("[CONTRACT] not sent:", err);
@@ -302,3 +307,15 @@ async function mail(subject, lines) {
   console.log("[MAIL] answer:", res.status, data);
   if (!res.ok || !data.success) throw new Error(data.message || `The mail service answered ${res.status}.`);
 }
+
+// ------------------------------ From the roadmap (?for=username): our contract, their name ------------------------------
+(async () => {
+  if (!FOR) return;
+  $("name").value = FOR;
+  $("backToRoad").hidden = false;
+  try {
+    const res = await fetch("/api/contract?template=1", { cache: "no-store" });
+    if (!res.ok) return; // no contract uploaded yet: they can upload one themselves
+    await load(new File([await res.blob()], "contract.pdf", { type: "application/pdf" }));
+  } catch (err) { console.error("[CONTRACT] our contract could not be loaded:", err); }
+})();
