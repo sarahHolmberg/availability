@@ -10,6 +10,7 @@ The :fouR website, in the :fouR look (black, white, heavy letters; `logo.png` an
 | `/roadmap/` (also `/pathway`, `/path`) | The road to the dance meet in 3D, coming towards you, ending at :fouR | `roadmap/`, `config.js` |
 | `/contract-signer/` (also `/contracts`) | Upload a contract (PDF), sign it with your finger, send it | `contract-signer/` |
 | `/about/` (also `/about-us`) | About us: who we are, our question, until 2028 | `about/index.html` |
+| `/admin/` | The admin board (password): people, steps, call times, contracts | `admin/index.html` |
 | `/invoices/` (also `/invoice`) | How we handle invoices for our dancers (one sentence for now) | `invoices/index.html` |
 
 The old GitHub address shows "Redirecting you to colon-four.netlify.app/roadmap", counts down 5 seconds and goes
@@ -100,6 +101,19 @@ Anyone with the page can upload, so keep the page's address to the people who ne
 - People who have not started (no days, step 0) are not shown to others, and their usernames are never sent to
   visitors.
 
+### The admin board (/admin/)
+
+Password: **password** for now. **Change it:** in Netlify, Site configuration → Environment variables → add
+`ADMIN_KEY` with a password of your own → Deploys → Trigger deploy. From then on only that works (here and in the
+organiser's window).
+
+- **People:** add a dancer or a videographer; **Edit** changes everything about a person: role, the step they are on,
+  their days, video call, games, food, songs, agreed, note, the signed contract (open it, or clear it), and their own
+  **contract to sign** (otherwise they sign the one for everybody). **Remove** takes them off the list.
+- **Steps:** rename a step or change its picture, **add** a step anywhere (it is one of ours: you move people past
+  it), **remove** a step. Everybody stays on the step they are on.
+- **Call times & contract:** the times people can book a video call, and the contract for everybody.
+
 ### The organiser's window (secret)
 
 Open the 📅 Days pane and **keep any Sunday pressed for 5 seconds**. Type the organiser key. Then you can:
@@ -109,8 +123,7 @@ Open the 📅 Days pane and **keep any Sunday pressed for 5 seconds**. Type the 
 - set the **video call times** people can book (add a date and time, × to take one away);
 - **add** a username (so that person can send), or **remove** one.
 
-**The organiser key: set it once in Netlify.** Site configuration → Environment variables → add `ADMIN_KEY` with a
-secret of your own → then Deploys → Trigger deploy. Without it the organiser's window stays closed.
+The organiser key is the admin board's password (see above).
 
 ## Settings
 
@@ -134,5 +147,5 @@ npm run preview
 ```
 
 Opens the whole site on http://localhost:8888 with the real function but a **test database** that starts fresh every
-time. Nothing touches the live site. Organiser key in the preview: `test`. To see the redirect screen, add `?away=1`
+time. Nothing touches the live site. Organiser key in the preview: `password`. To see the redirect screen, add `?away=1`
 to the address. Signed contracts are kept in memory there too.

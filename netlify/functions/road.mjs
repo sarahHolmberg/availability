@@ -18,23 +18,24 @@
  * What a person does moves them along their own steps by itself (see STEPS_OF below).
  * A username that is not in the table is refused: the usernames are the code.
  *
- * For the organiser (the secret window on the page). key = ADMIN_KEY (CHANGE IN NETLIFY: Site configuration ->
- * Environment variables -> ADMIN_KEY = a secret of your own; without it this part stays closed):
+ * For the organiser (the admin board /admin/, and the secret window on the roadmap). key = ADMIN_KEY (CHANGE IN
+ * NETLIFY: Site configuration -> Environment variables -> ADMIN_KEY = a secret of your own; until then it is "password"):
  *   POST { action: "admin-list", key }               -> { people: [...everyone, with answers and note] }
- *   POST { action: "admin-save", key, name, done or by, days } -> add a person, or change their step / days (days optional)
- *        (by = +1 or -1: one step on or back from where they are now)
+ *   POST { action: "admin-save", key, name, ...fields } -> add a person, or change anything: role, done or by
+ *        (by = +1 / -1: one step from where they are now), days, call, games, food, songs, agreed, note, contract
+ *   POST { action: "admin-step-add", key, at, title, icon } / "admin-step-remove" { at } / "admin-step-edit" { at, title, icon }
+ *        -> the steps of the road (people's places move with them)
  *   POST { action: "admin-remove", key, name }       -> remove the person (their username stops working)
  *   POST { action: "admin-times", key, times }       -> save the times to book a video call ["2026-11-25T18:00", ...]
  * -----------------------------------------------------------------------
  */
 import crypto from 'node:crypto';
 import { getDatabase } from '@netlify/database';
-import { run, tables } from '../shared/tables.mjs';
+import { run, tables, FIRST_STEPS } from '../shared/tables.mjs';
 
 const MAX_DAYS = 120;   // CHANGE HERE: the most days one person can send
 const MAX_STEP = 50;    // "done" can never be more than this
 // CHANGE HERE if the steps in config.js move: the numbers of the steps the dancer does themself.
-const STEP = { days: 1, call: 2, games: 3, food: 4, songs: 5, videoCall: 6, agree: 7, tickets: 8, contract: 9 };
 const ROLES = ['dancer', 'videographer'];
 const SIGNED = /^https:\/\/[\w.-]+(:\d+)?\/api\/contract\?id=[a-f0-9]{32}$|^http:\/\/localhost(:\d+)?\/api\/contract\?id=[a-f0-9]{32}$/; // a link made by contract.mjs
 // The steps with questions: what may be ticked (saved under pickKey) and which boxes may be written in
@@ -58,31 +59,42 @@ async function roadFor(viewer) {
     .filter((r) => seesHidden || !HIDDEN.people.includes(r.who) || r.who === viewer?.who);
   const all = await run(db.sql`SELECT call FROM road_people WHERE call IS NOT NULL`);
   const taken = all.flatMap((r) => parse(r.call, {}).times || []); // booked times, without names
-  return { people: rows.map((r) => shape(r, false)), callTimes: await callTimes(), taken };
+  return { people: rows.map((r) => shape(r, false)), callTimes: await callTimes(), taken, steps: await steps() };
 }
 
-/** How far a person has got by themself: each of their steps counts once the one before it is done. */
-function reached(row) {
-  let d = row.done;
+/** The steps, as kept in the database (or the first ones). */
+async function steps() {
+  const v = parse((await run(db.sql`SELECT value FROM road_settings WHERE name = 'steps'`))[0]?.value, null);
+  return Array.isArray(v) && v.length ? v : FIRST_STEPS;
+}
+const OWN = ['days', 'call', 'games', 'food', 'songs', 'agree', 'contract']; // the steps a dancer does themself
+/** Has this person done a step of theirs (by what they saved)? */
+function doneByData(kind, row) {
   const has = (col) => { const v = parse(row[col], null); return v && Object.values(v).some((x) => (Array.isArray(x) ? x.length : x)); };
-  if (parse(row.days, []).length) d = Math.max(d, STEP.days);
-  if (d >= STEP.days && has('call')) d = Math.max(d, STEP.call);
-  if (d >= STEP.call && has('games')) d = Math.max(d, STEP.games);
-  if (d >= STEP.games && has('food')) d = Math.max(d, STEP.food);
-  if (d >= STEP.food && has('songs')) d = Math.max(d, STEP.songs);
-  if (d >= STEP.videoCall && row.agreed) d = Math.max(d, STEP.agree);
-  if (d >= STEP.contract - 1 && row.contract) d = Math.max(d, STEP.contract);
+  if (kind === 'days') return parse(row.days, []).length > 0;
+  if (['call', 'games', 'food', 'songs'].includes(kind)) return !!has(kind);
+  if (kind === 'agree') return !!row.agreed;
+  if (kind === 'contract') return !!row.contract;
+  return false; // our steps: moved on the admin board
+}
+/** How far a person has got by themself: each of their steps counts once the one before it is done. */
+function reached(row, list) {
+  let d = row.done;
+  for (let i = d + 1; i <= list.length; i++) {
+    if (d === i - 1 && doneByData(list[i - 1].kind, row)) d = i; else break;
+  }
   return d;
 }
 /** After a person saved something: move them on as far as they have got. */
 async function moveOn(who) {
-  const row = await find(who), d = reached(row);
+  const row = await find(who), d = reached(row, await steps());
   if (d !== row.done) await run(db.sql`UPDATE road_people SET done = ${d} WHERE who = ${who}`);
   return find(who);
 }
 const callTimes = async () => parse((await run(db.sql`SELECT value FROM road_settings WHERE name = 'call_times'`))[0]?.value, []);
 
-const ADMIN_KEY = process.env.ADMIN_KEY || '';
+// The organiser key: the Netlify setting ADMIN_KEY, or "password" until that is set. CHANGE IT: set ADMIN_KEY in Netlify.
+const ADMIN_KEY = process.env.ADMIN_KEY || 'password';
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b)); // constant-time compare
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -125,26 +137,79 @@ export default async (req) => {
 
     // ---------------- The organiser ----------------
     if (typeof action === 'string' && action.startsWith('admin-')) {
-      if (!ADMIN_KEY) return reply({ error: 'The organiser key is not set up yet (ADMIN_KEY in Netlify).' }, 503);
       if (typeof body.key !== 'string' || !body.key || !same(body.key, ADMIN_KEY)) {
         console.warn('[ROAD] REFUSED: wrong organiser key.');
         await sleep(500); // slows down guessing
         return reply({ error: 'Wrong key.' }, 403);
       }
       if (action === 'admin-save') {
+        // Add a person, or change anything about them. Only the fields sent change.
         const who = norm(body.name);
         if (!/^[\w.]{2,30}$/.test(who)) return reply({ error: 'A username is 2 to 30 letters, numbers, dots or _.' }, 400);
         const old = await find(who);
-        const days = body.days === undefined ? (old ? parse(old.days, []) : []) : cleanDays(body.days);
-        if (!days) return reply({ error: 'The days are not right.' }, 400);
-        // by = +1 / -1: one step from where the person is NOW (so a list that is out of date cannot move them back)
-        const want = body.by !== undefined ? (old ? old.done : 0) + Math.sign(Number(body.by) || 0) : Number(body.done);
-        let done = Number.isFinite(want) ? Math.max(0, Math.min(MAX_STEP, Math.round(want))) : (old ? old.done : 0);
-        if (days.length) done = Math.max(done, 1); // days shown = step 1 finished
-        await run(db.sql`
-          INSERT INTO road_people (who, name, done, days) VALUES (${who}, ${text(body.name, 31).replace(/^@/, '')}, ${done}, ${JSON.stringify(days)})
-          ON CONFLICT (who) DO UPDATE SET done = EXCLUDED.done, days = EXCLUDED.days, updated_at = now()`);
-        console.log(`[ROAD] organiser saved ${who}: done ${done}, ${days.length} days.`);
+        if (!old) await run(db.sql`INSERT INTO road_people (who, name) VALUES (${who}, ${text(body.name, 31).replace(/^@/, '')})`);
+        const set = async (col, val) => {
+          const v = val === null ? null : typeof val === 'string' ? val : JSON.stringify(val);
+          if (col === 'role') await run(db.sql`UPDATE road_people SET role = ${v} WHERE who = ${who}`);
+          if (col === 'days') await run(db.sql`UPDATE road_people SET days = ${v} WHERE who = ${who}`);
+          if (col === 'call') await run(db.sql`UPDATE road_people SET call = ${v} WHERE who = ${who}`);
+          if (col === 'games') await run(db.sql`UPDATE road_people SET games = ${v} WHERE who = ${who}`);
+          if (col === 'food') await run(db.sql`UPDATE road_people SET food = ${v} WHERE who = ${who}`);
+          if (col === 'songs') await run(db.sql`UPDATE road_people SET songs = ${v} WHERE who = ${who}`);
+          if (col === 'note') await run(db.sql`UPDATE road_people SET note = ${v || ''} WHERE who = ${who}`);
+          if (col === 'contract') await run(db.sql`UPDATE road_people SET contract = ${v} WHERE who = ${who}`);
+        };
+        if (body.role !== undefined) await set('role', ROLES.includes(body.role) ? body.role : 'dancer');
+        if (body.days !== undefined) { const d = cleanDays(body.days); if (!d) return reply({ error: 'The days are not right.' }, 400); await set('days', d); }
+        for (const f of ['call', 'games', 'food', 'songs']) {
+          if (body[f] === undefined) continue;
+          if (body[f] === null) { await set(f, null); continue; }
+          const form = FORMS[f], a = typeof body[f] === 'object' ? body[f] : {};
+          const ans = form.pickKey ? { [form.pickKey]: (Array.isArray(a[form.pickKey]) ? a[form.pickKey] : []).map((x) => text(x, 40)).filter(Boolean).slice(0, 12) } : {};
+          for (const k of form.fields) ans[k] = text(a[k], 200);
+          await set(f, ans);
+        }
+        if (body.note !== undefined) await set('note', text(body.note, 500));
+        if (body.contract !== undefined) {
+          if (body.contract !== null && !(typeof body.contract === 'string' && SIGNED.test(body.contract))) return reply({ error: 'That is not a signed contract link.' }, 400);
+          await set('contract', body.contract);
+        }
+        if (body.agreed !== undefined) await run(db.sql`UPDATE road_people SET agreed = ${!!body.agreed} WHERE who = ${who}`);
+        // the step: a number (done), or one on / one back (by) from where they are now
+        const now = (await find(who)).done, list = await steps();
+        if (body.by !== undefined || body.done !== undefined) {
+          const want = body.by !== undefined ? now + Math.sign(Number(body.by) || 0) : Number(body.done);
+          const d = Number.isFinite(want) ? Math.max(0, Math.min(list.length, Math.round(want))) : now;
+          await run(db.sql`UPDATE road_people SET done = ${d} WHERE who = ${who}`);
+        } else {
+          await moveOn(who); // what they did counts
+        }
+        await run(db.sql`UPDATE road_people SET updated_at = now() WHERE who = ${who}`);
+        console.log(`[ROAD] organiser saved ${who}.`);
+      } else if (action === 'admin-step-add') {
+        // a new step (ours: you move people past it); at = its place, 1 = first; people from there on move one on
+        const list = await steps(), at = Math.max(1, Math.min(list.length + 1, Math.round(Number(body.at) || list.length + 1)));
+        const title = text(body.title, 60);
+        if (!title) return reply({ error: 'The step needs a name.' }, 400);
+        list.splice(at - 1, 0, { kind: 'custom', icon: text(body.icon, 8) || '⭐', title });
+        await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('steps', ${JSON.stringify(list)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
+        await run(db.sql`UPDATE road_people SET done = done + 1 WHERE done >= ${at}`);
+        console.log(`[ROAD] organiser added the step "${title}" at ${at}.`);
+      } else if (action === 'admin-step-remove') {
+        // take a step away; people on it or past it move one back
+        const list = await steps(), at = Math.round(Number(body.at));
+        if (!(at >= 1 && at <= list.length)) return reply({ error: 'No such step.' }, 400);
+        if (list.length <= 1) return reply({ error: 'The road needs at least one step.' }, 400);
+        const [gone] = list.splice(at - 1, 1);
+        await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('steps', ${JSON.stringify(list)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
+        await run(db.sql`UPDATE road_people SET done = done - 1 WHERE done >= ${at}`);
+        console.log(`[ROAD] organiser removed the step "${gone.title}".`);
+      } else if (action === 'admin-step-edit') {
+        const list = await steps(), at = Math.round(Number(body.at));
+        if (!(at >= 1 && at <= list.length)) return reply({ error: 'No such step.' }, 400);
+        if (body.title !== undefined) list[at - 1].title = text(body.title, 60) || list[at - 1].title;
+        if (body.icon !== undefined) list[at - 1].icon = text(body.icon, 8) || list[at - 1].icon;
+        await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('steps', ${JSON.stringify(list)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
       } else if (action === 'admin-times') {
         const times = [...new Set((Array.isArray(body.times) ? body.times : []).filter((t) => typeof t === 'string' && TIME.test(t)))].sort().slice(0, 60);
         await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('call_times', ${JSON.stringify(times)})
@@ -157,7 +222,7 @@ export default async (req) => {
         return reply({ error: 'Unknown action.' }, 400);
       }
       const rows = await run(db.sql`SELECT * FROM road_people ORDER BY created_at, who`);
-      return reply({ people: rows.map((r) => shape(r, true)), callTimes: await callTimes() });
+      return reply({ people: rows.map((r) => shape(r, true)), callTimes: await callTimes(), steps: await steps() });
     }
 
     // ---------------- A person: the username is the code ----------------
@@ -215,7 +280,8 @@ export default async (req) => {
     }
 
     if (action === 'agree') {
-      if (row.done < STEP.videoCall) return reply({ error: 'First the video call.' }, 400);
+      const at = (await steps()).findIndex((st) => st.kind === 'agree') + 1;
+      if (at && row.done < at - 1) return reply({ error: 'First the step before.' }, 400);
       await run(db.sql`UPDATE road_people SET agreed = true, updated_at = now() WHERE who = ${row.who}`);
       console.log(`[ROAD] ${row.who} agreed.`);
       return reply({ person: shape(await moveOn(row.who), true) });

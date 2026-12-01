@@ -29,6 +29,10 @@ async function readRoad(name = myName) {
   const fresh = old && PEOPLE.find((p) => p.name.toLowerCase() === name.toLowerCase());  // keep them
   if (fresh) for (const k of ["call", "games", "food", "songs", "note", "contract"]) if (old[k] !== undefined && fresh[k] === undefined) fresh[k] = old[k];
   CALL_TIMES = data.callTimes || [];
+  if (Array.isArray(data.steps) && data.steps.length && JSON.stringify(data.steps) !== JSON.stringify(STEPS.map(({ kind, icon, title }) => ({ kind, icon, title })))) {
+    STEPS = data.steps.map(stepWith); // the steps from the database
+    if (R3.cards.length) buildRoad(); // they changed: build the road again
+  }
   TAKEN = data.taken || [];
 }
 /** A call time as words: "Wed 25 Nov · 18:00". */
@@ -122,16 +126,19 @@ const label = (p) => (p.name || "") + (p.role === "videographer" ? " 🎥" : "")
 const GAP = 12, FIRST = 9, AHEAD = 7, CAM_H = 3.4, ROAD_W = 4.2, FAR = 120;
 const roadX = (z) => 3.4 * Math.sin(z * 0.043) + 1.6 * Math.sin(z * 0.011); // the road winds gently
 const stepZ = (i) => FIRST + i * GAP;
-const STOPS = allStops(), N = STOPS.length;                                 // N = the end of the road (:fouR)
-const END_Z = stepZ(N - 1) + GAP * 2.2;
+let STOPS = allStops(), N = STOPS.length;                                   // N = the end of the road (:fouR)
+let END_Z = stepZ(N - 1) + GAP * 2.2;
 const camAt = (i) => (i >= N ? END_Z - 16 : stepZ(i) - AHEAD);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const R3 = { at: 0, pull: 0, cam: camAt(0), camX: 0, W: 0, H: 0, F: 0, HOR: 0, cards: [], tags: [], finale: null, ctx: null, dragging: false, dragged: false };
 
+let roadBuilt = false;
 function buildRoad() {
   const world = $("world");
+  STOPS = allStops(); N = STOPS.length; END_Z = stepZ(N - 1) + GAP * 2.2;
+  world.textContent = ""; $("bar").textContent = "";
   R3.ctx = $("roadCanvas").getContext("2d");
-  R3.camX = roadX(R3.cam + 12);
+  if (!roadBuilt) R3.camX = roadX(R3.cam + 12);
   R3.cards = STOPS.map((s, i) => {
     const b = el("button", "step3"); b.type = "button";
     b.innerHTML = `<span class="icon" aria-hidden="true">${s.icon}</span><span class="eyebrow">${i ? `Step ${i}` : "Start"}</span><h2></h2><span class="mark"></span>`;
@@ -144,6 +151,9 @@ function buildRoad() {
   R3.tags = STOPS.map(() => { const t = el("div", "people3"); world.append(t); return t; });
   R3.finale = el("div", "finale3", ":fouR"); R3.finale.setAttribute("aria-hidden", "true"); world.append(R3.finale);
   for (let i = 0; i <= N; i++) $("bar").append(el("i"));
+  view(Math.min(R3.at, N));
+  if (roadBuilt) return;
+  roadBuilt = true;
   sizeRoad();
   addEventListener("resize", sizeRoad);
   requestAnimationFrame(frame3);
@@ -484,23 +494,31 @@ function contractBox(i) {
 // The dancer's own steps, in order. When the next one is ours (the call itself, tickets, videographer), they are done
 // for now and the card says so.
 const stepOf = (test) => STEPS.findIndex(test) + 1; // the stop number on the road (0 = Start)
-const AGREE = stepOf((s) => s.agree);
-const CONTRACT = stepOf((s) => s.contract);
 
-/** What this person should do next: { todo: true, i: stop number }, or { wait: true } when it is our turn. */
+
+/** Has this person done one of their own steps? */
+function doneOwn(p, st) {
+  if (st.kind === "days") return p.list.length > 0;
+  if (st.form) return answered(p, st.form.key);
+  if (st.agree) return p.agreed;
+  if (st.contract) return !!p.contract;
+  return null; // not theirs: ours
+}
+/** What this person should do next: { todo: true, i: stop number }, or { wait: true } when it is our turn. Their
+ *  questions can be answered any time; agreeing and the contract once they have reached the step before. */
 function nextFor(p) {
   if (!p) return null;
-  if (!p.list.length) return { todo: true, i: 1 }; // Days shown
-  for (const key of ["call", "games", "food", "songs"]) if (!answered(p, key)) return { todo: true, i: stepOf((s) => s.form && s.form.key === key) };
-  if (p.done < AGREE - 1) return { wait: true };   // the video call: with us
-  if (!p.agreed) return { todo: true, i: AGREE };
-  if (p.done < CONTRACT - 1) return { wait: true };  // the tickets: ours
-  if (!p.contract) return { todo: true, i: CONTRACT };
-  return { wait: true, end: true };
+  for (let i = 1; i <= STEPS.length; i++) {
+    const st = STEPS[i - 1], ok = doneOwn(p, st);
+    if (ok === null || ok) continue;
+    if (st.agree || st.contract) return p.done >= i - 1 ? { todo: true, i } : { wait: true };
+    return { todo: true, i };
+  }
+  return { wait: true, end: true }; // all of theirs is done
 }
 
 /** The dancer's own steps, done or not (for the dots on the card). */
-const ownSteps = (p) => [p.list.length > 0, answered(p, "call"), answered(p, "games"), answered(p, "food"), answered(p, "songs"), p.agreed, !!p.contract];
+const ownSteps = (p) => STEPS.map((st) => doneOwn(p, st)).filter((v) => v !== null);
 
 /** The card at the bottom, as few words as possible and never pushy: "✓ Saved", a row of dots (one per step of
  *  theirs, filled when done), and the next step as a suggestion ("Next?"), or that they are all set for now. */

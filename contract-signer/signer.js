@@ -314,7 +314,7 @@ async function mail(subject, lines) {
   $("name").value = FOR;
   $("backToRoad").hidden = false;
   try {
-    const res = await fetch("/api/contract?template=1", { cache: "no-store" });
+    const res = await fetch(`/api/contract?template=1&for=${encodeURIComponent(FOR)}`, { cache: "no-store" });
     if (!res.ok) return; // no contract uploaded yet: they can upload one themselves
     await load(new File([await res.blob()], "contract.pdf", { type: "application/pdf" }));
   } catch (err) { console.error("[CONTRACT] our contract could not be loaded:", err); }

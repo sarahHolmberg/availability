@@ -13,6 +13,22 @@
  * -----------------------------------------------------------------------
  */
 
+// The steps the road starts with (the admin board adds and removes steps after that; they are kept in road_settings).
+// kind = what the step is: the dancer's own steps (days, call, games, food, songs, agree, contract) move them on by
+// themselves; any other kind (videoCall, tickets, videographer, custom) you move them past on the admin board.
+export const FIRST_STEPS = [
+  { kind: 'days', icon: '📅', title: 'Days shown' },
+  { kind: 'call', icon: '🗓️', title: 'Book the video call' },
+  { kind: 'games', icon: '🎳', title: 'Games' },
+  { kind: 'food', icon: '🍔', title: 'Food preference' },
+  { kind: 'songs', icon: '🎵', title: 'Songs' },
+  { kind: 'videoCall', icon: '📞', title: 'Video call' },
+  { kind: 'agree', icon: '🤝', title: 'Everybody agreed' },
+  { kind: 'tickets', icon: '🎫', title: 'Tickets bought' },
+  { kind: 'contract', icon: '✍️', title: 'Contract' },
+  { kind: 'videographer', icon: '🎥', title: 'Videographer booked' },
+];
+
 // The people the database starts with (what was in data.json). They are put in ONCE, the first time the site runs
 // with an empty database. After that, change people in the organiser's window on the page, not here.
 const FIRST_PEOPLE = [

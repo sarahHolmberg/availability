@@ -6,6 +6,7 @@
  *   GET   ?id=...   -> the signed PDF (the link in the email)
  *   GET   ?template=1          -> the contract the dancers sign on the roadmap (404 when none is uploaded yet)
  *   GET   ?template=1&info=1   -> { file, at } of that contract, or 404
+ *   ...&for=username             -> that person's own contract (else the one for everybody); &own=1: only their own
  *   POST  ?template=1 (header X-Key = ADMIN_KEY, X-File = name; the PDF as the body) -> upload that contract
  * The id is long and random, so only someone with the link can open a contract.
  * -----------------------------------------------------------------------
@@ -14,7 +15,7 @@ import crypto from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 
 const MAX_BYTES = 5.5 * 1024 * 1024; // CHANGE HERE: the biggest contract (Netlify takes about 6 MB per request)
-const ADMIN_KEY = process.env.ADMIN_KEY || ''; // the organiser key (Netlify setting), needed to upload the contract
+const ADMIN_KEY = process.env.ADMIN_KEY || 'password'; // the organiser key (Netlify setting; "password" until it is set)
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const header = (req, name, max) => { try { return decodeURIComponent(req.headers.get(name) || '').slice(0, max); } catch { return ''; } };
@@ -24,10 +25,15 @@ export default async (req) => {
   const url = new URL(req.url);
   try {
     const template = url.searchParams.has('template');
+    // a person's own contract to sign (?for=username), else the one for everybody
+    const who = (url.searchParams.get('for') || '').trim().replace(/^@/, '').toLowerCase().replace(/[^\w.]/g, '').slice(0, 30);
+    const slot = who ? `template:${who}` : 'template';
     if (template && req.method === 'GET') {
-      const found = await store.getWithMetadata('template', { type: 'arrayBuffer' });
+      let found = await store.getWithMetadata(slot, { type: 'arrayBuffer' });
+      const own = !!found;
+      if (!found && who && !url.searchParams.has('own')) found = await store.getWithMetadata('template', { type: 'arrayBuffer' });
       if (!found) return reply({ error: 'No contract uploaded yet.' }, 404);
-      if (url.searchParams.has('info')) return reply({ file: found.metadata?.file || 'contract.pdf', at: found.metadata?.at || null });
+      if (url.searchParams.has('info')) return reply({ file: found.metadata?.file || 'contract.pdf', at: found.metadata?.at || null, own });
       return new Response(found.data, { headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
     }
     if (req.method === 'GET') {
@@ -50,8 +56,8 @@ export default async (req) => {
     if (new TextDecoder().decode(body.slice(0, 5)) !== '%PDF-') return reply({ error: 'That is not a PDF.' }, 400);
     if (template) { // the organiser uploads the contract to sign
       const key = req.headers.get('x-key') || '';
-      if (!ADMIN_KEY || !key || !crypto.timingSafeEqual(sha(key), sha(ADMIN_KEY))) return reply({ error: 'Wrong key.' }, 403);
-      await store.set('template', body, { metadata: { file: header(req, 'x-file', 160) || 'contract.pdf', at: new Date().toISOString() } });
+      if (!key || !crypto.timingSafeEqual(sha(key), sha(ADMIN_KEY))) return reply({ error: 'Wrong key.' }, 403);
+      await store.set(slot, body, { metadata: { file: header(req, 'x-file', 160) || 'contract.pdf', at: new Date().toISOString() } });
       console.log(`[CONTRACT] the contract to sign was uploaded (${body.length} bytes).`);
       return reply({ ok: true });
     }

@@ -9,7 +9,7 @@
  *   npm run preview      -> http://localhost:8888
  *
  * The test database and the test contract store start fresh every time; Ctrl+C stops the preview.
- * Organiser key in the preview: test
+ * Organiser key in the preview: password
  * -----------------------------------------------------------------------
  */
 import http from 'node:http';
@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 8888;
-process.env.ADMIN_KEY ??= 'test'; // CHANGE HERE: the organiser key of the preview (the real one is in Netlify)
+process.env.ADMIN_KEY ??= 'password'; // the organiser key of the preview (the real one is ADMIN_KEY in Netlify)
 
 register('./preview/hooks.mjs', import.meta.url); // "@netlify/database" -> the test database
 const fn = async (name) => (await import(pathToFileURL(path.join(ROOT, `netlify/functions/${name}.mjs`)).href)).default;
