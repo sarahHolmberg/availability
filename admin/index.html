@@ -172,6 +172,16 @@
         </div>
         <div class="row"><button class="primary" type="submit">Save the event</button><a class="link" href="/api/event.ics" id="evTry">Try it: add to my calendar</a></div>
       </form>
+      <form id="moveForm" class="box" autocomplete="off">
+        <h3>🚚 Copy everything from the old site</h3>
+        <p class="soft">Copies the people (with everything they gave), the steps, call times, the event, every contract and every ticket from the old site into this one. <b>It replaces what is here.</b> The old site stays as it is.</p>
+        <div class="row">
+          <input id="moveFrom" type="text" value="https://colon-four.netlify.app" aria-label="The old site's address" spellcheck="false" autocapitalize="none">
+          <input id="moveKey" type="password" placeholder="The old site's admin password" aria-label="The old site's admin password" style="flex:1;min-width:180px">
+          <button class="primary" type="submit">Copy everything</button>
+        </div>
+        <ol id="moveLog" class="soft" style="margin:0;padding-left:1.2em"></ol>
+      </form>
       <div class="box">
         <h3>✍️ Contract to sign (for everybody)</h3>
         <p id="contractAll" class="soft"></p>
@@ -544,6 +554,42 @@ $("eventForm").addEventListener("submit", (e) => {
   e.preventDefault();
   if (!$("evDate").value) { $("msg").className = "error"; $("msg").textContent = "The event needs a day."; return; }
   act({ action: "admin-event", event: { title: $("evTitle").value, date: $("evDate").value, start: $("evStart").value, end: $("evEnd").value, location: $("evPlace").value, details: $("evDetails").value } }, "Event saved.");
+});
+
+/** Copy everything from the old site, one short request after the other, telling how it goes. */
+$("moveForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const from = $("moveFrom").value.trim(), fromKey = $("moveKey").value, log = $("moveLog"), btn = $("moveForm").querySelector(".primary");
+  if (!confirm("Copy everything from the old site? What is on this site now is replaced.")) return;
+  const say = (text) => { const li = el("li", "", text); log.append(li); return li; };
+  const call = async (body) => {
+    const r = await fetch("/api/migrate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, key: KEY, from }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `The server answered ${r.status}.`);
+    return d;
+  };
+  log.textContent = ""; btn.disabled = true;
+  try {
+    const line = say("People, steps, call times, event…");
+    const p = await call({ action: "people", fromKey });
+    line.textContent = `✓ ${p.people.length} people · ${p.steps ?? "the usual"} steps · ${p.callTimes} call times · ${p.event ? "the event" : "no event"}`;
+    let missed = 0;
+    for (const x of p.people) {
+      const l = say(`${x.name}…`);
+      try {
+        const f = await call({ action: "files", name: x.name, contract: x.contract });
+        l.textContent = `✓ ${x.name}: ${f.signed ? "signed contract, " : ""}${f.own ? "own contract, " : ""}${f.tickets} ticket${f.tickets === 1 ? "" : "s"}${f.missed.length ? ` (not found: ${f.missed.join(", ")})` : ""}`;
+        missed += f.missed.length;
+      } catch (err) { l.textContent = `✗ ${x.name}: ${err.message}`; missed++; }
+    }
+    const t = await call({ action: "template" });
+    say(t.template ? `✓ Contract for everybody: ${t.file}` : "No contract for everybody on the old site");
+    say(missed ? `Done, but ${missed} file(s) could not be copied (see above). You can press Copy again.` : "✓ All done.");
+    DATA = await api({ action: "admin-list" }); draw();
+  } catch (err) {
+    say(`✗ ${err.message}`);
+  }
+  btn.disabled = false;
 });
 
 // already opened in this tab: straight in

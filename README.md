@@ -125,6 +125,14 @@ organiser's window).
   calendar** (an iPhone asks "Add to Calendar", Android opens the calendar app; `/api/event.ics`) and **Google
   Calendar**; the Contract step on the roadmap shows the same once signed.
 
+### Moving to another Netlify project
+
+On the **new** site's admin board → Call times & contract → **🚚 Copy everything from the old site**: type the old
+site's address and its admin password, press Copy. The new site fetches the people (with everything they gave), the
+steps, call times, the event, every contract and every ticket from the old one (the old site needs no new code, it
+only has to be online) and **replaces** what is on the new site. Signed-contract links are pointed at the new site.
+You can press it again; it simply copies again.
+
 ### The organiser's window (secret)
 
 Open the 📅 Days pane and **keep any Sunday pressed for 5 seconds**. Type the organiser key. Then you can:

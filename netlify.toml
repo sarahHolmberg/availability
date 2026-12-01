@@ -41,6 +41,12 @@
   to = "/.netlify/functions/contract"
   status = 200
 
+# Copying everything from the old site (admin board)
+[[redirects]]
+  from = "/api/migrate"
+  to = "/.netlify/functions/migrate"
+  status = 200
+
 # The event, for calendars
 [[redirects]]
   from = "/api/event.ics"
