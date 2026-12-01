@@ -10,6 +10,7 @@ The :fouR website, in the :fouR look (black, white, heavy letters; `logo.png` an
 | `/roadmap/` | The road to the dance meet and the available days | `roadmap/`, `config.js` |
 | `/contract-signer/` (also `/contracts`) | Upload a contract (PDF), sign it with your finger, send it | `contract-signer/` |
 | `/about/` (also `/about-us`) | About us: who we are, our question, until 2028 | `about/index.html` |
+| `/pathway/` (also `/path`) | The roadmap as a 3D road coming towards you, ending at :fouR; who is where above every step (from the database) | `pathway/index.html` |
 | `/invoices/` (also `/invoice`) | How we handle invoices for our dancers (one sentence for now) | `invoices/index.html` |
 
 The old GitHub address shows "Redirecting you to colon-four.netlify.app/roadmap", counts down 5 seconds and goes
