@@ -14,6 +14,21 @@
 </head>
 <body>
 
+<!-- The tickets: first in the page, so the link /username/tickets shows them as fast as possible (tickets.js) -->
+<div id="tix" class="tix" role="dialog" aria-modal="true" aria-label="Tickets" hidden>
+  <div class="tixTop">
+    <p id="tixWho" class="tixWho"></p>
+    <button id="tixClose" class="tixClose" type="button" aria-label="Close">✕</button>
+  </div>
+  <div id="tixTrack" class="tixTrack"></div>
+  <div class="tixNav">
+    <button id="tixPrev" type="button" aria-label="Previous ticket">‹</button>
+    <span id="tixCount"></span>
+    <button id="tixNext" type="button" aria-label="Next ticket">›</button>
+  </div>
+</div>
+<script src="/roadmap/tickets.js"></script>
+
 <!-- The main page: the road to the dance meet, in 3D, coming towards you (app.js: the road) -->
 <div id="stage" class="stage">
   <canvas id="roadCanvas" aria-hidden="true"></canvas>

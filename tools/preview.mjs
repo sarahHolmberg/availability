@@ -24,7 +24,7 @@ process.env.ADMIN_KEY ??= 'password'; // the organiser key of the preview (the r
 
 register('./preview/hooks.mjs', import.meta.url); // "@netlify/database" -> the test database
 const fn = async (name) => (await import(pathToFileURL(path.join(ROOT, `netlify/functions/${name}.mjs`)).href)).default;
-const ROUTES = { '/api': await fn('road'), '/api/contract': await fn('contract') };
+const ROUTES = { '/api': await fn('road'), '/api/contract': await fn('contract'), '/api/tickets': await fn('tickets') };
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.pdf': 'application/pdf' };
 const readBody = (req) => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c))); });
@@ -33,6 +33,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
     if (/^\/(pathway|path)(\/|$)/.test(url.pathname)) { res.writeHead(301, { Location: '/roadmap/' }); return res.end(); } // like netlify.toml
+    if (/^\/[\w.]+\/tickets\/?$/.test(url.pathname) && !url.pathname.startsWith('/api/')) url.pathname = '/roadmap/index.html'; // like netlify.toml: /username/tickets
     if (url.pathname === '/go') { res.writeHead(302, { Location: '/roadmap/?walk=1' }); return res.end(); } // like netlify.toml
     const route = ROUTES[url.pathname];
     if (route) {

@@ -365,6 +365,46 @@ function editor(p) {
   cBox.append(signed, el("span", "soft", "Contract to sign"), ownNow, file, up);
   showContract(p.name, ownNow);
   field("Contract", cBox, true);
+  // tickets: the list, upload more, and the link to send them
+  const tBox = el("div", "field"), tList = el("div", "times"), tFile = el("input"), tUp = el("button", "ghost", "Upload tickets"), tMsg = el("p", "error");
+  tFile.type = "file"; tFile.multiple = true; tFile.accept = "application/pdf,.pdf,image/png,image/jpeg,image/webp";
+  tUp.type = "button";
+  const link = `${location.origin}/${encodeURIComponent(p.name)}/tickets`;
+  const linkRow = el("div", "row"), linkA = el("a", "", link), copy = el("button", "link", "Copy");
+  linkA.href = link; linkA.target = "_blank"; copy.type = "button";
+  copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(link); copy.textContent = "Copied ✓"; } catch { copy.textContent = "Select the link"; } setTimeout(() => { copy.textContent = "Copy"; }, 1800); });
+  linkRow.append(linkA, copy);
+  const showTickets = (list) => {
+    tList.textContent = "";
+    if (!list.length) tList.append(el("span", "soft", "No tickets yet."));
+    for (const t of list) {
+      const chip = el("span", "time"), a = el("a", "", (t.type === "pdf" ? "📄 " : "🖼️ ") + t.file), x = el("button", "", "×");
+      a.href = t.url; a.target = "_blank"; x.type = "button"; x.setAttribute("aria-label", "Remove " + t.file);
+      x.addEventListener("click", async () => {
+        if (!confirm(`Remove the ticket ${t.file}?`)) return;
+        const r = await fetch(`/api/tickets?for=${encodeURIComponent(p.name)}&remove=${t.id}`, { method: "POST", headers: { "X-Key": KEY } });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) showTickets(d.tickets || []); else tMsg.textContent = d.error || "Not removed.";
+      });
+      chip.append(a, x); tList.append(chip);
+    }
+  };
+  tUp.addEventListener("click", async () => {
+    const files = [...tFile.files];
+    if (!files.length) return;
+    tMsg.textContent = ""; tUp.disabled = true;
+    for (const file of files) {
+      tUp.textContent = `Uploading ${file.name}…`;
+      const r = await fetch(`/api/tickets?for=${encodeURIComponent(p.name)}`, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream", "X-Key": KEY, "X-File": encodeURIComponent(file.name) }, body: file });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { tMsg.textContent = `${file.name}: ${d.error || "not uploaded"}`; break; }
+      showTickets(d.tickets || []);
+    }
+    tFile.value = ""; tUp.disabled = false; tUp.textContent = "Upload tickets";
+  });
+  fetch(`/api/tickets?for=${encodeURIComponent(p.name)}`, { cache: "no-store" }).then((r) => r.json()).then((d) => showTickets(d.tickets || [])).catch(() => {});
+  tBox.append(tList, tFile, tUp, tMsg, el("span", "soft", "Their tickets link"), linkRow);
+  field("Tickets", tBox, true);
   // save
   const bar = el("div", "bar"), save = el("button", "primary", "Save"), msg = el("p", "error");
   save.type = "submit";

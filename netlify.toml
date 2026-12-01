@@ -41,6 +41,12 @@
   to = "/.netlify/functions/contract"
   status = 200
 
+# Each person's tickets
+[[redirects]]
+  from = "/api/tickets"
+  to = "/.netlify/functions/tickets"
+  status = 200
+
 # The roadmap talks to /api (shorter than /.netlify/functions/road)
 [[redirects]]
   from = "/api"
@@ -52,3 +58,10 @@
   for = "/*"
   [headers.values]
     Cache-Control = "no-cache"
+
+# The tickets link: /username/tickets opens the roadmap on that person's tickets (the address stays as it is).
+# Kept last, so the pages above (and every real file) come first.
+[[redirects]]
+  from = "/:name/tickets"
+  to = "/roadmap/index.html"
+  status = 200

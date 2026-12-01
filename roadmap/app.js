@@ -231,7 +231,7 @@ $("stage").addEventListener("wheel", (e) => {
   stopPlay(); view(R3.at + (e.deltaY < 0 ? 1 : -1)); // pulling down = forward
 }, { passive: false });
 addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea") || document.body.classList.contains("paneOpen") || !$("info").hidden || !$("gate").hidden) return;
+  if (e.target.closest("input, textarea") || document.body.classList.contains("paneOpen") || !$("info").hidden || !$("gate").hidden || !$("tix").hidden) return;
   if (["ArrowUp", "ArrowRight", "PageDown"].includes(e.key)) { e.preventDefault(); stopPlay(); view(R3.at + 1); }
   if (["ArrowDown", "ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); stopPlay(); view(R3.at - 1); }
 });
@@ -306,6 +306,15 @@ function placeOnRoad() {
 }
 
 let panned = false; // has the camera already gone to your step once?
+let ticketsFor = window.TICKETS_FOR || null; // the tickets link: whose tickets (tickets.js)
+// Closing the tickets: the road shows where that person is
+addEventListener("tickets:closed", (e) => {
+  const name = (e.detail && e.detail.name) || ticketsFor;
+  ticketsFor = null;
+  const p = name && folk.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  drawMap();
+  if (p) view(p.done);
+});
 /** Bring the road up to date: which step is yours, the next one, who is where, the Join button. */
 function drawMap() {
   if (!R3.cards.length) buildRoad();
@@ -324,6 +333,10 @@ function drawMap() {
     tag.textContent = "";
     const here = folk.filter((p) => p.done === i && (i > 0 || p === me) && !(s.agree && p.agreed));
     if (!me && i === 0) here.unshift({ name: "You", you: true });
+    if (ticketsFor && s.kind === "tickets" && !here.some((p) => p.name.toLowerCase() === ticketsFor.toLowerCase())) { // the tickets link: that person above the step
+      const p = folk.find((x) => x.name.toLowerCase() === ticketsFor.toLowerCase());
+      here.unshift({ ...(p || { name: ticketsFor }), you: true });
+    }
     const ok = s.agree ? folk.filter((p) => p.agreed) : [];
     const chips = [...here.map((p) => [p, ""]), ...ok.map((p) => [p, "✓ "])];
     chips.slice(0, 5).forEach(([p, pre]) => {
@@ -334,7 +347,11 @@ function drawMap() {
     });
     if (chips.length > 5) { const m = el("span", "person3 more", `+${chips.length - 5}`); tag.append(m); }
   });
-  if (!panned) { panned = true; R3.cam = camAt(0); view(now); } // glide from the start to where you are
+  if (!panned) { // glide from the start to where you are (the tickets link: to the Tickets step)
+    panned = true; R3.cam = camAt(0);
+    const t = STEPS.findIndex((s) => s.kind === "tickets") + 1;
+    view(ticketsFor && t ? t : now);
+  }
   if (shownStep !== null) info(shownStep); // the step window is open: bring it up to date
 }
 $("joinBtn").addEventListener("click", () => askCode());
@@ -361,6 +378,11 @@ function info(i) {
   if (s.form) box.append(answerForm(s.form));
   if (s.agree) box.append(agreeBox(i));
   if (s.contract) box.append(contractBox(i));
+  if (s.kind === "tickets" && me) { // your tickets, in the viewer
+    const b = el("button", "primary", "🎫 Your tickets"); b.type = "button";
+    b.addEventListener("click", () => { closeInfo(); window.Tickets.open(me.name); });
+    box.append(b);
+  }
   const close = el("button", "link", "Close"); close.type = "button";
   close.addEventListener("click", () => { closeInfo(); stopWalk(); });
   box.append(close);

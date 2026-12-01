@@ -11,6 +11,7 @@ The :fouR website, in the :fouR look (black, white, heavy letters; `logo.png` an
 | `/contract-signer/` (also `/contracts`) | Upload a contract (PDF), sign it with your finger, send it | `contract-signer/` |
 | `/about/` (also `/about-us`) | About us: who we are, our question, until 2028 | `about/index.html` |
 | `/admin/` | The admin board (password): people, steps, call times, contracts | `admin/index.html` |
+| `/username/tickets` | That person's tickets, straight away, over the blurred roadmap (send it to them) | `roadmap/tickets.js` |
 | `/invoices/` (also `/invoice`) | How we handle invoices for our dancers (one sentence for now) | `invoices/index.html` |
 
 The old GitHub address shows "Redirecting you to colon-four.netlify.app/roadmap", counts down 5 seconds and goes
@@ -110,6 +111,11 @@ organiser's window).
 - **People:** add a dancer or a videographer; **Edit** changes everything about a person: role, the step they are on,
   their days, video call, games, food, songs, agreed, note, the signed contract (open it, or clear it), and their own
   **contract to sign** (otherwise they sign the one for everybody). **Remove** takes them off the list.
+- **Tickets:** in a person's **Edit**, upload their tickets (pictures or PDFs, several at once), remove one with ×,
+  and copy **their tickets link** (`/username/tickets`) to send them. The link opens the roadmap on the Tickets step
+  with their name above it and their tickets in a carousel on top (swipe or ‹ ›; PDFs show page by page); ✕ closes
+  it and the road shows where they are. A signed-in dancer also finds **🎫 Your tickets** on the Tickets step.
+  Anyone with a person's link can see their tickets, so send it only to them.
 - **Steps:** rename a step or change its picture, **add** a step anywhere (it is one of ours: you move people past
   it), **remove** a step. Everybody stays on the step they are on.
 - **Call times & contract:** the times people can book a video call, and the contract for everybody.

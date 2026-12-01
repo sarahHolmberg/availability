@@ -297,3 +297,29 @@ body { overflow: hidden; }
 .role[aria-checked="true"]::after { content: "✓"; margin-left: auto; }
 a.primary { display: grid; place-items: center; text-decoration: none; }
 @media (max-width: 420px) { .step3 { width: 210px; padding: 13px 14px; } .step3 h2 { font-size: 18px; } .step3 .icon { width: 46px; height: 46px; font-size: 22px; } }
+
+/* ---------- The tickets viewer (tickets.js): over the road, which stays blurred behind ---------- */
+.tix {
+  position: fixed; inset: 0; z-index: 2000; display: grid; grid-template-rows: auto 1fr auto; gap: 10px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 0 calc(16px + env(safe-area-inset-bottom, 0px));
+  background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  animation: tixIn .25s ease-out;
+}
+@keyframes tixIn { from { opacity: 0; } }
+.tixTop { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+.tixWho { font-weight: 800; font-size: 20px; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.tixClose { width: 46px; height: 46px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 18px; font-weight: 700; flex: none; }
+.tixTrack { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 8vw; scrollbar-width: none; overscroll-behavior: contain; min-height: 0; }
+.tixTrack::-webkit-scrollbar { display: none; }
+.tixSlide { flex: 0 0 min(84vw, 560px); scroll-snap-align: center; margin: 0; display: grid; grid-template-rows: 1fr auto; gap: 8px; min-height: 0; }
+.tixPaper { background: #fff; border-radius: 14px; overflow: auto; display: grid; align-content: start; justify-items: center; box-shadow: 0 30px 80px rgba(0, 0, 0, .6); min-height: 0; }
+.tixPaper img, .tixPaper canvas { display: block; width: 100%; height: auto; }
+.tixPaper canvas + canvas { border-top: 1px solid #ddd; }
+.tixWait { color: #777; padding: 40px; font-weight: 700; }
+.tixSlide figcaption { font-size: 13px; color: var(--soft); text-align: center; overflow-wrap: anywhere; }
+.tixSlide figcaption a { color: var(--ink); font-weight: 700; }
+.tixEmpty { margin: auto; color: var(--ink); font-weight: 700; font-size: 18px; }
+.tixNav { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 46px; }
+.tixNav button { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); font-size: 24px; font-weight: 700; }
+.tixNav button:disabled { opacity: .3; }
+.tixNav span { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 4em; text-align: center; }
