@@ -21,6 +21,16 @@
     <button id="tixClose" class="tixClose" type="button" aria-label="Close">✕</button>
   </div>
   <div id="tixTrack" class="tixTrack"></div>
+  <!-- the first time: the tickets blurred behind one button -->
+  <div id="tixCover" class="tixCover" hidden><button id="tixReveal" class="tixReveal" type="button">🎫 View tickets</button></div>
+  <!-- after that first look: the event, for their calendar -->
+  <div id="tixCal" class="tixCal" role="dialog" aria-label="Add the event to your calendar" hidden>
+    <b id="tixCalTitle"></b>
+    <span id="tixCalWhen"></span>
+    <a class="tixCalAdd" href="/api/event.ics">Add to calendar</a>
+    <a id="tixCalGoogle" class="tixCalGoogle" target="_blank" rel="noopener">Google Calendar</a>
+    <button id="tixCalNo" type="button">Not now</button>
+  </div>
   <div class="tixNav">
     <button id="tixPrev" type="button" aria-label="Previous ticket">‹</button>
     <span id="tixCount"></span>

@@ -3,6 +3,8 @@
 // possible), or from the Tickets step. Pictures show at once; PDFs are drawn with the PDF tool of the contract signer,
 // loaded only when a ticket is a PDF. ✕ closes it, and the page tells the road ("tickets:closed") to show where the
 // person is.
+// The first time someone's tickets are opened on a phone, they are blurred behind a "View tickets" button; after that
+// first look, a card offers to add the event (set on the admin board) to their calendar.
 (() => {
   const $ = (id) => document.getElementById(id);
   const box = $("tix"), track = $("tixTrack");
@@ -96,10 +98,40 @@
       if (t.type === "pdf") drawPdf(slide, t.url);
     });
     paintNav();
-    $("tixClose").focus({ preventScroll: true });
+    const first = count > 0 && !seen(name);
+    box.classList.toggle("covered", first);
+    $("tixCover").hidden = !first;
+    $("tixCal").hidden = true;
+    (first ? $("tixReveal") : $("tixClose")).focus({ preventScroll: true });
   }
+
+  // ---- the first look ----
+  const key = (name) => "availability.tixSeen." + String(name).toLowerCase();
+  const seen = (name) => { try { return !!localStorage.getItem(key(name)); } catch { return false; } };
+  $("tixReveal").addEventListener("click", () => {
+    try { localStorage.setItem(key(who), "1"); } catch {}
+    box.classList.remove("covered");
+    $("tixCover").hidden = true;
+    setTimeout(askCalendar, 1100); // a moment to see the tickets, then the event
+  });
+  /** The event set on the admin board, to add to their calendar in one tap (nothing when there is no event). */
+  async function askCalendar() {
+    if (box.hidden) return;
+    try {
+      const d = await (await fetch("/api/event.ics?json=1", { cache: "no-store" })).json();
+      if (!d.event || box.hidden) return;
+      const e = d.event;
+      $("tixCalTitle").textContent = `📅 ${e.title}`;
+      $("tixCalWhen").textContent = new Date(e.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })
+        + (e.start ? ` · ${e.start}${e.end ? "–" + e.end : ""}` : "") + (e.location ? ` · ${e.location}` : "");
+      $("tixCalGoogle").href = d.google;
+      $("tixCal").hidden = false;
+    } catch (err) { console.error("[TICKETS] the event could not be read:", err); }
+  }
+  $("tixCalNo").addEventListener("click", () => { $("tixCal").hidden = true; });
   function close() {
     box.hidden = true;
+    $("tixCal").hidden = true;
     document.documentElement.classList.remove("tixOn");
     window.dispatchEvent(new CustomEvent("tickets:closed", { detail: { name: who } }));
   }

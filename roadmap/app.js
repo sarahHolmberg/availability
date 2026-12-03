@@ -321,6 +321,8 @@ addEventListener("tickets:closed", (e) => {
 function drawMap() {
   if (!R3.cards.length) buildRoad();
   const now = nowAt(), next = nextFor(me);
+  // the end of the road: the day of the event (set on the admin board), or :fouR when there is none
+  R3.finale.textContent = EVENT && EVENT.date ? new Date(EVENT.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ":fouR";
   $("joinBtn").textContent = me ? label(me) : "Join";
   $("joinBtn").classList.toggle("me", !!me);
   STOPS.forEach((s, i) => {

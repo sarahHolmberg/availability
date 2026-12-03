@@ -42,7 +42,8 @@ Anyone with the page can upload, so keep the page's address to the people who ne
 
 ## What the page does
 
-- **The road in 3D:** the steps stand on a road that runs from :fouR on the horizon towards you, with who is where
+- **The road in 3D:** the steps stand on a road that runs from the event's day (or :fouR when no event is set) on the
+  horizon towards you, with who is where
   above every step (videographers have 🎥 after their name). **Next ›**, **‹**, **Play**, or pulling the road down
   moves you along; **tapping a step opens it**: Days opens the calendar with everybody's days, Games the games form,
   and so on.
@@ -114,7 +115,9 @@ organiser's window).
 - **Tickets:** in a person's **Edit**, upload their tickets (pictures or PDFs, several at once), remove one with ×,
   and copy **their tickets link** (`/username/tickets`) to send them. The link opens the roadmap on the Tickets step
   with their name above it and their tickets in a carousel on top (swipe or ‹ ›; PDFs show page by page); ✕ closes
-  it and the road shows where they are. A signed-in dancer also finds **🎫 Your tickets** on the Tickets step.
+  it and the road shows where they are. A signed-in dancer also finds **🎫 Your tickets** on the Tickets step. The first time someone's tickets are opened on a phone,
+  they are blurred behind a **View tickets** button; after that first look a card offers to add the event to their
+  calendar.
   Anyone with a person's link can see their tickets, so send it only to them.
 - **Active / Inactive:** the switch on each person's row. Inactive = gone from the roadmap (road, calendar, agree
   list) and their username does not work; their video call time is free for others. Everything else they gave is

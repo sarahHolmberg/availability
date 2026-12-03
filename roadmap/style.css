@@ -327,3 +327,24 @@ a.primary { display: grid; place-items: center; text-decoration: none; }
 /* "Add to calendar" */
 .calBox { display: grid; gap: 6px; justify-items: center; text-align: center; margin-top: 6px; }
 .calBox .soft { font-size: 14px; }
+
+/* The first look at the tickets: blurred behind one button */
+.tix { position: fixed; }
+.tix.covered .tixTrack, .tix.covered .tixNav { filter: blur(18px); pointer-events: none; user-select: none; }
+.tixCover { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; }
+.tixReveal { padding: 18px 30px; border-radius: 18px; background: var(--ink); color: var(--bg); font-weight: 800; font-size: 20px; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); animation: nudgeIn .4s cubic-bezier(.2, .9, .3, 1.2); }
+.tixTop { position: relative; z-index: 2; }
+/* After the first look: the event, for their calendar */
+.tixCal {
+  position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 3; transform: translateX(-50%);
+  width: min(420px, calc(100% - 32px)); display: grid; gap: 8px; text-align: center; padding: 18px 16px 12px;
+  border-radius: 22px; background: var(--ink); color: var(--bg); box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+  animation: tixCalIn .45s cubic-bezier(.2, .9, .3, 1.2);
+}
+@keyframes tixCalIn { from { transform: translate(-50%, 40px); opacity: 0; } }
+.tixCal b { font-size: 18px; }
+.tixCal span { font-size: 14px; opacity: .7; }
+.tixCal a { display: grid; place-items: center; min-height: 48px; border-radius: 14px; font-weight: 700; text-decoration: none; }
+.tixCalAdd { background: var(--bg); color: var(--ink); }
+.tixCalGoogle { border: 1px solid rgba(0, 0, 0, .2); color: var(--bg); }
+.tixCal button { color: var(--bg); opacity: .6; text-decoration: underline; padding: 6px; }
