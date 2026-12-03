@@ -54,10 +54,10 @@ export default async (req) => {
         if (!who) continue;
         const contract = typeof p.contract === 'string' ? p.contract.replace(/^https?:\/\/[^/]+/, here) : null; // the signed copy is copied here too
         await run(db.sql`
-          INSERT INTO road_people (who, name, done, days, food, games, call, songs, note, agreed, role, contract)
+          INSERT INTO road_people (who, name, done, days, food, games, call, songs, note, agreed, role, contract, active)
           VALUES (${who}, ${String(p.name).slice(0, 31)}, ${Number(p.done) || 0}, ${JSON.stringify(Array.isArray(p.days) ? p.days : [])},
                   ${json(p.food)}, ${json(p.games)}, ${json(p.call)}, ${json(p.songs)}, ${String(p.note || '').slice(0, 500)},
-                  ${!!p.agreed}, ${p.role === 'videographer' ? 'videographer' : 'dancer'}, ${contract})`);
+                  ${!!p.agreed}, ${p.role === 'videographer' ? 'videographer' : 'dancer'}, ${contract}, ${p.active !== false})`);
       }
       const keep = async (name, value) => run(db.sql`INSERT INTO road_settings (name, value) VALUES (${name}, ${JSON.stringify(value)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
       if (Array.isArray(data.steps) && data.steps.length) await keep('steps', data.steps);

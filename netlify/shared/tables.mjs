@@ -66,6 +66,7 @@ export function tables(db) {
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS songs TEXT`);
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'dancer'`);
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS contract TEXT`);
+        await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true`); // false = switched off on the admin board
         await run(db.sql`ALTER TABLE road_people ADD COLUMN IF NOT EXISTS agreed BOOLEAN NOT NULL DEFAULT false`);
         await run(db.sql`CREATE TABLE IF NOT EXISTS road_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
         await run(db.sql`CREATE TABLE IF NOT EXISTS road_meta (name TEXT PRIMARY KEY, done_at TIMESTAMPTZ NOT NULL DEFAULT now())`);

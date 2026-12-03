@@ -21,7 +21,8 @@
  * For the organiser (the admin board /admin/, and the secret window on the roadmap). key = ADMIN_KEY (CHANGE IN
  * NETLIFY: Site configuration -> Environment variables -> ADMIN_KEY = a secret of your own; until then it is "password"):
  *   POST { action: "admin-list", key }               -> { people: [...everyone, with answers and note] }
- *   POST { action: "admin-save", key, name, ...fields } -> add a person, or change anything: role, done or by
+ *   POST { action: "admin-save", key, name, ...fields } -> add a person, or change anything: active (false = off the road,
+ *        everything kept; their username does not work until switched on again), role, done or by
  *        (by = +1 / -1: one step from where they are now), days, call, games, food, songs, agreed, note, contract
  *   POST { action: "admin-step-add", key, at, title, icon } / "admin-step-remove" { at } / "admin-step-edit" { at, title, icon }
  *        / "admin-step-move" { at, to }: the steps of the road (everybody stays on the step they are on)
@@ -57,7 +58,7 @@ const HIDDEN = { people: ['bisaje_navarrete'], from: ['navarrete_aiide'] };
 /** The road as this viewer sees it (viewer = their row, or null for a guest). */
 async function roadFor(viewer) {
   const seesHidden = !!viewer && !HIDDEN.from.includes(viewer.who);
-  const rows = (await run(db.sql`SELECT * FROM road_people WHERE done > 0 OR days <> '[]' ORDER BY created_at, who`))
+  const rows = (await run(db.sql`SELECT * FROM road_people WHERE active AND (done > 0 OR days <> '[]') ORDER BY created_at, who`)) // switched-off people are not on the road
     .filter((r) => seesHidden || !HIDDEN.people.includes(r.who) || r.who === viewer?.who);
   const all = await run(db.sql`SELECT call FROM road_people WHERE call IS NOT NULL`);
   const taken = all.flatMap((r) => parse(r.call, {}).times || []); // booked times, without names
@@ -127,7 +128,7 @@ function cleanDays(days) {
 
 /** A row of the table as the page gets it. full = with the answers and the note (the person themself, or the organiser). */
 function shape(row, full) {
-  const p = { name: row.name, done: row.done, days: parse(row.days, []), agreed: !!row.agreed, role: row.role || 'dancer' };
+  const p = { name: row.name, done: row.done, days: parse(row.days, []), agreed: !!row.agreed, role: row.role || 'dancer', active: row.active !== false };
   if (full) { p.contract = row.contract || null; p.songs = parse(row.songs, null); p.call = parse(row.call, null); p.games = parse(row.games, null); p.food = parse(row.food, null); p.note = row.note || ''; }
   return p;
 }
@@ -182,6 +183,7 @@ export default async (req) => {
           await set('contract', body.contract);
         }
         if (body.agreed !== undefined) await run(db.sql`UPDATE road_people SET agreed = ${!!body.agreed} WHERE who = ${who}`);
+        if (body.active !== undefined) await run(db.sql`UPDATE road_people SET active = ${!!body.active} WHERE who = ${who}`); // off: gone from the road, everything kept
         // the step: a number (done), or one on / one back (by) from where they are now
         const now = (await find(who)).done, list = await steps();
         if (body.by !== undefined || body.done !== undefined) {
@@ -252,7 +254,7 @@ export default async (req) => {
     }
 
     // ---------------- A person: the username is the code ----------------
-    const row = await find(body.name);
+    const found = await find(body.name), row = found && found.active !== false ? found : null; // switched off = not on the list for now
     if (!row) {
       console.warn('[ROAD] REFUSED: username not on the list:', norm(body.name).slice(0, 40));
       await sleep(400); // slows down guessing

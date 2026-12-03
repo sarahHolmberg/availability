@@ -116,6 +116,9 @@ organiser's window).
   with their name above it and their tickets in a carousel on top (swipe or ‹ ›; PDFs show page by page); ✕ closes
   it and the road shows where they are. A signed-in dancer also finds **🎫 Your tickets** on the Tickets step.
   Anyone with a person's link can see their tickets, so send it only to them.
+- **Active / Inactive:** the switch on each person's row. Inactive = gone from the roadmap (road, calendar, agree
+  list) and their username does not work; everything they gave is kept, so switched on again they are back on the
+  same step.
 - **Moving people:** the step dropdown on each person's row moves them at once (also in Edit). Uploading tickets
   moves them past the Tickets step by itself.
 - **Steps:** rename a step or change its picture, **↑ ↓** change the order, **add** a step anywhere (it is one of

@@ -61,6 +61,13 @@
 
   /* a person */
   .person { border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  .person.off { border-style: dashed; }
+  .person.off .personTop b, .person.off .personTop .soft, .person.off .dot { opacity: .45; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 99px; border: 1px solid var(--line); font-weight: 700; font-size: 13px; }
+  .switch i { width: 34px; height: 20px; border-radius: 99px; background: var(--line); position: relative; transition: background .2s; }
+  .switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--soft); transition: transform .2s, background .2s; }
+  .switch[aria-checked="true"] i { background: var(--ink); }
+  .switch[aria-checked="true"] i::after { transform: translateX(14px); background: var(--bg); }
   .personTop { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; padding: 12px 14px; }
   .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
   .personTop b { font-size: 16px; overflow-wrap: anywhere; }
@@ -301,7 +308,8 @@ function drawPeople() {
   box.textContent = "";
   if (!DATA.people.length) box.append(el("p", "soft", "Nobody yet."));
   DATA.people.forEach((p, n) => {
-    const card = el("div", "person");
+    const on = p.active !== false;
+    const card = el("div", "person" + (on ? "" : " off"));
     const top = el("div", "personTop"), dot = el("span", "dot");
     dot.style.setProperty("--c", `var(--p${n % 5})`);
     const at = st[Math.min(p.done, st.length - 1)];
@@ -314,8 +322,13 @@ function drawPeople() {
     const move = el("select"); move.setAttribute("aria-label", `${p.name}: on step`); move.style.width = "auto";
     st.forEach((s, i) => { const o = el("option", "", `${i ? i + ". " : ""}${s.icon} ${s.title}`); o.value = i; if (i === p.done) o.selected = true; move.append(o); });
     move.addEventListener("change", () => act({ action: "admin-save", name: p.name, done: Number(move.value) }, `${p.name} moved to ${st[move.value].title}.`));
-    actions.append(move, edit, del);
-    top.append(actions, el("span", "soft", `${p.done ? `Step ${p.done}` : "Not started"} · ${at.icon} ${at.title}${p.agreed ? " · 🤝 agreed" : ""}${p.contract ? " · ✍️ signed" : ""}`));
+    // Active: on the road. Off: gone from the road (and their username does not work), everything kept
+    const sw = el("button", "switch"); sw.type = "button"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", on);
+    sw.setAttribute("aria-label", `${p.name}: active`);
+    sw.append(el("i"), on ? "Active" : "Inactive");
+    sw.addEventListener("click", () => act({ action: "admin-save", name: p.name, active: !on }, on ? `${p.name} is off the roadmap (everything kept).` : `${p.name} is back on the roadmap.`));
+    actions.append(sw, move, edit, del);
+    top.append(actions, el("span", "soft", `${on ? "" : "Inactive · "}${p.done ? `Step ${p.done}` : "Not started"} · ${at.icon} ${at.title}${p.agreed ? " · 🤝 agreed" : ""}${p.contract ? " · ✍️ signed" : ""}`));
     card.append(top);
     if (openEditor === p.name) card.append(editor(p));
     box.append(card);
