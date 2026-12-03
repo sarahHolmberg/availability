@@ -60,7 +60,7 @@ async function roadFor(viewer) {
   const seesHidden = !!viewer && !HIDDEN.from.includes(viewer.who);
   const rows = (await run(db.sql`SELECT * FROM road_people WHERE active AND (done > 0 OR days <> '[]') ORDER BY created_at, who`)) // switched-off people are not on the road
     .filter((r) => seesHidden || !HIDDEN.people.includes(r.who) || r.who === viewer?.who);
-  const all = await run(db.sql`SELECT call FROM road_people WHERE call IS NOT NULL`);
+  const all = await run(db.sql`SELECT call FROM road_people WHERE active AND call IS NOT NULL`); // an inactive person's time is free
   const taken = all.flatMap((r) => parse(r.call, {}).times || []); // booked times, without names
   return { people: rows.map((r) => shape(r, false)), callTimes: await callTimes(), taken, steps: await steps(), event: await eventNow() };
 }
@@ -183,7 +183,17 @@ export default async (req) => {
           await set('contract', body.contract);
         }
         if (body.agreed !== undefined) await run(db.sql`UPDATE road_people SET agreed = ${!!body.agreed} WHERE who = ${who}`);
-        if (body.active !== undefined) await run(db.sql`UPDATE road_people SET active = ${!!body.active} WHERE who = ${who}`); // off: gone from the road, everything kept
+        if (body.active !== undefined) {
+          await run(db.sql`UPDATE road_people SET active = ${!!body.active} WHERE who = ${who}`); // off: gone from the road, everything kept, their call time free
+          if (body.active) { // back on: if someone booked their call time meanwhile, they book a new one
+            const me = await find(who), mine = parse(me.call, {})?.times?.[0];
+            const others = mine ? await run(db.sql`SELECT call FROM road_people WHERE who <> ${who} AND active AND call IS NOT NULL`) : [];
+            if (mine && others.some((r) => (parse(r.call, {}).times || []).includes(mine))) {
+              await run(db.sql`UPDATE road_people SET call = ${JSON.stringify({ ...parse(me.call, {}), times: [] })} WHERE who = ${who}`);
+              console.log(`[ROAD] ${who}'s call time was taken while they were off: they book a new one.`);
+            }
+          }
+        }
         // the step: a number (done), or one on / one back (by) from where they are now
         const now = (await find(who)).done, list = await steps();
         if (body.by !== undefined || body.done !== undefined) {
@@ -295,7 +305,7 @@ export default async (req) => {
       if (body.form === 'call' && answer.times?.length) {
         // only one of the organiser's times, and not one someone else booked
         if (!(await callTimes()).includes(answer.times[0])) return reply({ error: 'That time is not offered.' }, 400);
-        const others = await run(db.sql`SELECT call FROM road_people WHERE who <> ${row.who} AND call IS NOT NULL`);
+        const others = await run(db.sql`SELECT call FROM road_people WHERE who <> ${row.who} AND active AND call IS NOT NULL`);
         if (others.some((r) => (parse(r.call, {}).times || []).includes(answer.times[0]))) return reply({ error: 'Someone just booked that time. Pick another.' }, 409);
       }
       const json = JSON.stringify(answer);
