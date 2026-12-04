@@ -2,6 +2,7 @@
  * netlify/functions/event.mjs   (the pages call it as /api/event.ics)
  * -----------------------------------------------------------------------
  * The event set on the admin board (name, date, time, location, details), for the dancers' calendars:
+ *   ?id=e1 = that day; without it, the first day still to come.
  *   GET            -> an .ics file: on an iPhone it opens "Add to Calendar", on Android the calendar app, on a computer
  *                     Outlook / Apple Calendar.
  *   GET ?json=1    -> { event } (null when none is set), with the Google Calendar link
@@ -28,9 +29,11 @@ const span = (e) => (e.start ? [stamp(e.date, e.start), stamp(e.date, endOf(e))]
 export default async (req) => {
   try {
     await ensureTables();
-    let event = null;
-    try { event = JSON.parse((await run(db.sql`SELECT value FROM road_settings WHERE name = 'event'`))[0]?.value || 'null'); } catch {}
-    const url = new URL(req.url);
+    let all = [];
+    try { all = JSON.parse((await run(db.sql`SELECT value FROM road_settings WHERE name = 'events'`))[0]?.value || '[]'); } catch {}
+    all = (Array.isArray(all) ? all : []).filter((e) => e.date).sort((a, b) => a.date.localeCompare(b.date));
+    const url = new URL(req.url), today = new Date().toISOString().slice(0, 10);
+    const event = all.find((e) => e.id === url.searchParams.get('id')) || all.find((e) => e.date >= today) || all[all.length - 1] || null;
     if (url.searchParams.has('json')) {
       if (!event) return Response.json({ event: null }, { headers: { 'Cache-Control': 'no-store' } });
       const [a, b] = span(event);
@@ -44,7 +47,7 @@ export default async (req) => {
     const ics = [
       'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//fouR//roadmap//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
       'BEGIN:VEVENT',
-      `UID:four-${event.date}@colon-four`,
+      `UID:four-${event.id || event.date}-${event.date}@colon-four`,
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
       allDay ? `DTSTART;VALUE=DATE:${a}` : `DTSTART:${a}`,
       allDay ? `DTEND;VALUE=DATE:${b}` : `DTEND:${b}`,

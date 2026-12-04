@@ -42,22 +42,31 @@ Anyone with the page can upload, so keep the page's address to the people who ne
 
 ## What the page does
 
-- **The road in 3D:** the steps stand on a road that runs from the event's day (or :fouR when no event is set) on the
-  horizon towards you, with who is where
+- **Several days, one long road:** the road goes through all the steps for the first day and ends that day at its
+  date, glowing (e.g. **12 Dec**, with the day's name under it). After it, the same steps again for the next day, up
+  to that day's glowing date, and so on. Each card says its day ("Step 3 · 16 Jan"). Everybody is shown on the days
+  they are on (ticked on the admin board), so the same person can stand on step 5 of one day and step 1 of the next.
+  Things behind the next date show faintly until you pass it. **Tap a date** to see that day: time, place, details,
+  who is on it, and **Add to calendar**. Tapping a step makes the page about that step's day (the step windows, the
+  calendar pane). A dancer's page opens on their next day still to come; **Next?** and the walkthrough move on to their
+  next day once one is done.
+  **What carries over and what is per day:** games, food and songs are asked once and count for every day. Free days,
+  the video call, agreeing, the contract and tickets are per day.
+- **The road in 3D:** the steps stand on a road that runs from the horizon towards you, with who is where
   above every step (videographers have 🎥 after their name). **Next ›**, **‹**, **Play**, or pulling the road down
   moves you along; **tapping a step opens it**: Days opens the calendar with everybody's days, Games the games form,
   and so on.
 - **Join** (top right): the username (it must be on the list) and the role, **Dancer** (always on to begin with) or
   **Videographer**.
 - **Contract** (before Videographer booked): once a dancer reaches it, **Sign the contract** opens the contract
-  signer with your contract (upload it in the organiser's window) and their name; signing moves them on and you get
+  signer with your contract (upload it on the admin board) and their name; signing moves them on and you get
   the signed copy by email.
 
 
 - **The main page is the road**: first the steps the dancer does (days shown, book the video call, games, food
   preference, songs, video call, everybody agreed), then ours (tickets bought, videographer booked); at each stop, the people
   who are there now. What the dancer does moves them on by itself; the video call, tickets and videographer you move
-  with − and + in the organiser's window.
+  on the admin board.
   The stop you are at is the big white one (also named in the card at the top); passed stops have a tick.
   No explanations on the page: those are given in the video call.
 - **Scrolling pans along the road**: the step in the middle of the screen is full size, the others smaller and fainter,
@@ -106,51 +115,49 @@ Anyone with the page can upload, so keep the page's address to the people who ne
 ### The admin board (/admin/)
 
 Password: **password** for now. **Change it:** in Netlify, Site configuration → Environment variables → add
-`ADMIN_KEY` with a password of your own → Deploys → Trigger deploy. From then on only that works (here and in the
-organiser's window).
+`ADMIN_KEY` with a password of your own → Deploys → Trigger deploy. From then on only that works (here and when copying from the old site).
 
-- **People:** add a dancer or a videographer; **Edit** changes everything about a person: role, the step they are on,
-  their days, video call, games, food, songs, agreed, note, the signed contract (open it, or clear it), and their own
-  **contract to sign** (otherwise they sign the one for everybody). **Remove** takes them off the list.
-- **Tickets:** in a person's **Edit**, upload their tickets (pictures or PDFs, several at once), remove one with ×,
+- **Days:** each day of the event: name, date, time, location, details. **+ Add a day** adds one; the road gets a new
+  run of steps ending at its date. **Remove the day** deletes what people did for that day (their games, food and songs
+  stay); there is always at least one day. "Try it" adds the day to your own calendar.
+- **People:** add a dancer or a videographer (they go on the next day to come). On each person's row, **tick the days
+  they are on**; next to each ticked day, the step they are on that day (change it to move them). **Edit** changes
+  everything: role, games, food, songs, note and their own **contract to sign** (otherwise they sign the one for
+  everybody), then for each of their days: free days, video call, agreed, the signed contract (open it, or clear it)
+  and tickets. **Remove** takes them off the list.
+- **Tickets:** in a person's **Edit**, under the day they are for, upload their tickets (pictures or PDFs, several at
+  once; with several days each ticket shows its day), remove one with ×,
   and copy **their tickets link** (`/username/tickets`) to send them. The link opens the roadmap on the Tickets step
   with their name above it and their tickets in a carousel on top (swipe or ‹ ›; PDFs show page by page; **tap a
   ticket for full screen**, double-tap there to zoom in); ✕ closes
   it and the road shows where they are. A signed-in dancer also finds **🎫 Your tickets** on the Tickets step. The first time someone's tickets are opened on a phone,
-  they are blurred behind a **View tickets** button; after that first look a card offers to add the event to their
+  they are blurred behind a **View tickets** button; after that first look a card offers to add that ticket's day to their
   calendar.
   Anyone with a person's link can see their tickets, so send it only to them.
 - **Active / Inactive:** the switch on each person's row. Inactive = gone from the roadmap (road, calendar, agree
   list) and their username does not work; their video call time is free for others. Everything else they gave is
   kept, so switched on again they are back on the same step (if someone took their call time meanwhile, they book a
   new one).
-- **Moving people:** the step dropdown on each person's row moves them at once (also in Edit). Uploading tickets
-  moves them past the Tickets step by itself.
+- **Moving people:** the step dropdown next to each day on a person's row moves them at once. Uploading tickets for a
+  day moves them past the Tickets step of that day by itself.
 - **Steps:** rename a step or change its picture, **↑ ↓** change the order, **add** a step anywhere (it is one of
-  ours: you move people past it), **remove** a step. Everybody stays on the step they are on.
-- **Call times & contract:** the times people can book a video call, **the event** (name, day, time, location,
-  details) and the contract for everybody. After a dancer signs the contract, the Sent window offers **Add to
-  calendar** (an iPhone asks "Add to Calendar", Android opens the calendar app; `/api/event.ics`) and **Google
-  Calendar**; the Contract step on the roadmap shows the same once signed.
+  ours: you move people past it), **remove** a step. Steps are the same for every day. Everybody stays on the step they are on.
+- **Call times & contract:** the times people can book a video call (a booked time is taken for everybody, on every
+  day) and the contract for everybody. After a dancer signs the contract for a day, the Sent window offers **Add to
+  calendar** for that day (an iPhone asks "Add to Calendar", Android opens the calendar app;
+  `/api/event.ics?id=<day>`) and **Google Calendar**; the Contract step on the roadmap shows the same once signed.
 
 ### Moving to another Netlify project
 
 On the **new** site's admin board → Call times & contract → **🚚 Copy everything from the old site**: type the old
 site's address and its admin password, press Copy. The new site fetches the people (with everything they gave), the
-steps, call times, the event, every contract and every ticket from the old one (the old site needs no new code, it
+steps, call times, the days, every contract and every ticket from the old one (the old site needs no new code, it
 only has to be online) and **replaces** what is on the new site. Signed-contract links are pointed at the new site.
 You can press it again; it simply copies again.
 
-### The organiser's window (secret)
+### The organiser's shortcut (secret)
 
-Open the 📅 Days pane and **keep any Sunday pressed for 5 seconds**. Type the organiser key. Then you can:
-
-- see everybody, with their days, games and food answers, and note;
-- move somebody along the road with **−** and **+** (always one step from where they are now);
-- set the **video call times** people can book (add a date and time, × to take one away);
-- **add** a username (so that person can send), or **remove** one.
-
-The organiser key is the admin board's password (see above).
+Open the 📅 Days pane and **keep any Sunday pressed for 5 seconds**: it opens the admin board.
 
 ## Settings
 

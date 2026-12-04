@@ -6,7 +6,7 @@
  * Every request needs this site's admin password (key) and the old site's address (from) and password (fromKey).
  *   POST { action: "people", key, from, fromKey }   -> the people, steps, call times and event: REPLACES them here
  *                                                       -> { people: [{ name, contract }], steps, callTimes, event }
- *   POST { action: "files", key, from, name, contract } -> that person's signed contract, own contract, tickets
+ *   POST { action: "files", key, from, name, contracts } -> that person's signed contracts, own contract, tickets
  *   POST { action: "template", key, from }          -> the contract for everybody
  * The admin board runs them one after the other (each one stays short, so none of them runs out of time).
  * -----------------------------------------------------------------------
@@ -18,7 +18,7 @@ import { run, tables } from '../shared/tables.mjs';
 
 const ADMIN_KEY = process.env.ADMIN_KEY || 'password'; // this site's admin password ("password" until ADMIN_KEY is set)
 // the one-time jobs of netlify/shared/tables.mjs: the copied data already has them done, so they must not run again here
-const DONE_JOBS = ['first-people', 'add-navarrete_aiide', 'steps-2026-11', 'steps-2026-11-songs', 'steps-2026-12-contract'];
+const DONE_JOBS = ['first-people', 'add-navarrete_aiide', 'steps-2026-11', 'steps-2026-11-songs', 'steps-2026-12-contract', 'days-2026-12'];
 
 const db = getDatabase();
 const ensureTables = tables(db);
@@ -48,26 +48,36 @@ export default async (req) => {
       if (res.status === 403) return reply({ error: "The old site's password is wrong." }, 400);
       const data = await res.json().catch(() => null);
       if (!res.ok || !data || !Array.isArray(data.people)) return reply({ error: `The old site did not answer as expected (${res.status}).` }, 502);
+      await run(db.sql`DELETE FROM road_part`);
       await run(db.sql`DELETE FROM road_people`);
+      const fix = (u) => (typeof u === 'string' ? u.replace(/^https?:\/\/[^/]+/, here) : null); // the signed copy is copied here too
+      // the days: the old site's days, or (an old site with one event) that event as the first day
+      const days = Array.isArray(data.events) && data.events.length ? data.events
+        : [{ id: 'e1', title: data.event?.title || 'Dance meet', date: data.event?.date || '', start: data.event?.start || '', end: data.event?.end || '', location: data.event?.location || '', details: data.event?.details || '' }];
       for (const p of data.people) {
         const who = norm(p.name);
         if (!who) continue;
-        const contract = typeof p.contract === 'string' ? p.contract.replace(/^https?:\/\/[^/]+/, here) : null; // the signed copy is copied here too
         await run(db.sql`
-          INSERT INTO road_people (who, name, done, days, food, games, call, songs, note, agreed, role, contract, active)
-          VALUES (${who}, ${String(p.name).slice(0, 31)}, ${Number(p.done) || 0}, ${JSON.stringify(Array.isArray(p.days) ? p.days : [])},
-                  ${json(p.food)}, ${json(p.games)}, ${json(p.call)}, ${json(p.songs)}, ${String(p.note || '').slice(0, 500)},
-                  ${!!p.agreed}, ${p.role === 'videographer' ? 'videographer' : 'dancer'}, ${contract}, ${p.active !== false})`);
+          INSERT INTO road_people (who, name, done, days, food, games, songs, note, role, active)
+          VALUES (${who}, ${String(p.name).slice(0, 31)}, 0, '[]', ${json(p.food)}, ${json(p.games)}, ${json(p.songs)}, ${String(p.note || '').slice(0, 500)},
+                  ${p.role === 'videographer' ? 'videographer' : 'dancer'}, ${p.active !== false})`);
+        const parts = Array.isArray(p.parts) ? p.parts : [{ event: days[0].id, done: p.done, days: p.days, call: p.call, agreed: p.agreed, contract: p.contract }];
+        for (const r of parts) {
+          await run(db.sql`
+            INSERT INTO road_part (who, event, done, days, call, agreed, contract)
+            VALUES (${who}, ${String(r.event)}, ${Number(r.done) || 0}, ${JSON.stringify(Array.isArray(r.days) ? r.days : [])}, ${json(r.call)}, ${!!r.agreed}, ${fix(r.contract)})
+            ON CONFLICT DO NOTHING`);
+        }
       }
       const keep = async (name, value) => run(db.sql`INSERT INTO road_settings (name, value) VALUES (${name}, ${JSON.stringify(value)}) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value`);
       if (Array.isArray(data.steps) && data.steps.length) await keep('steps', data.steps);
       if (Array.isArray(data.callTimes)) await keep('call_times', data.callTimes);
-      if ('event' in data) await keep('event', data.event || null);
+      await keep('events', days);
       for (const job of DONE_JOBS) await run(db.sql`INSERT INTO road_meta (name) VALUES (${job}) ON CONFLICT DO NOTHING`);
       console.log(`[MIGRATE] copied ${data.people.length} people from ${from}.`);
       return reply({
-        people: data.people.map((p) => ({ name: p.name, contract: p.contract || null })),
-        steps: Array.isArray(data.steps) ? data.steps.length : null, callTimes: (data.callTimes || []).length, event: !!data.event,
+        people: data.people.map((p) => ({ name: p.name, contracts: (Array.isArray(p.parts) ? p.parts.map((r) => r.contract) : [p.contract]).filter(Boolean) })),
+        steps: Array.isArray(data.steps) ? data.steps.length : null, callTimes: (data.callTimes || []).length, days: days.length,
       });
     }
 
@@ -77,14 +87,17 @@ export default async (req) => {
       if (!who) return reply({ error: 'Whose files?' }, 400);
       const contracts = getStore({ name: 'contracts', consistency: 'strong' }), tickets = getStore({ name: 'tickets', consistency: 'strong' });
       // the signed contract (same code, so the link stays the same apart from the address)
-      const m = typeof body.contract === 'string' && body.contract.match(/[?&]id=([a-f0-9]{32})/);
-      if (m) {
+      for (const link of [].concat(body.contracts || body.contract || [])) {
+      const m = typeof link === 'string' && link.match(/[?&]id=([a-f0-9]{32})/);
+      if (!m) continue;
+      {
         const r = await ask(from, `/api/contract?id=${m[1]}`);
         if (r.ok) {
           const file = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'contract.pdf';
           await contracts.set(m[1], await bytes(r), { metadata: { name: body.name, file, at: new Date().toISOString() } });
           out.signed++;
         } else out.missed.push('signed contract');
+      }
       }
       // their own contract to sign
       const info = await ask(from, `/api/contract?template=1&info=1&for=${encodeURIComponent(who)}`);
@@ -101,7 +114,7 @@ export default async (req) => {
         if (!/^[a-f0-9]{24}$/.test(t.id || '')) continue;
         const r = await ask(from, `/api/tickets?for=${encodeURIComponent(who)}&id=${t.id}`);
         if (!r.ok) { out.missed.push(t.file || 'a ticket'); continue; }
-        await tickets.set(`${who}/${t.id}`, await bytes(r), { metadata: { file: t.file || 'ticket', type: t.type || 'image', mime: t.mime || r.headers.get('content-type') || '', at: t.at || new Date().toISOString() } });
+        await tickets.set(`${who}/${t.id}`, await bytes(r), { metadata: { file: t.file || 'ticket', type: t.type || 'image', mime: t.mime || r.headers.get('content-type') || '', at: t.at || new Date().toISOString(), ...(t.event ? { event: t.event } : {}) } });
         out.tickets++;
       }
       console.log(`[MIGRATE] ${who}: ${out.signed} signed, ${out.own} own contract, ${out.tickets} tickets.`);

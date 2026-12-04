@@ -12,6 +12,7 @@
 // the same way as everything else on the site (WEB3FORMS_KEY in /config.js). You can also download it.
 const $ = (id) => document.getElementById(id);
 const FOR = new URLSearchParams(location.search).get("for"); // from the roadmap's Contract step: the dancer's username
+const DAY = new URLSearchParams(location.search).get("day") || ""; // and the day of the event the contract is for
 pdfjsLib.GlobalWorkerOptions.workerSrc = "/contract-signer/lib/pdf.worker.min.js";
 
 const SIG_HEIGHT = 34;  // CHANGE HERE: the height of the signature on the paper, in points (72 = one inch)
@@ -280,7 +281,7 @@ $("send").addEventListener("click", async () => {
     if (!res.ok || !data.url) throw new Error(data.error || `The server answered ${res.status}.`);
     await mail(`${TITLE}: contract signed by ${signer}`, { Name: signer, ...(FOR ? { Username: FOR } : {}), Contract: fileName, "Signed contract": data.url });
     if (FOR) { // the roadmap: mark the step as done
-      const r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "contract", name: FOR, url: data.url }) });
+      const r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "contract", name: FOR, url: data.url, ...(DAY ? { event: DAY } : {}) }) });
       console.log("[CONTRACT] roadmap:", r.status);
       showEvent(); // and the event, for their calendar
     }
@@ -325,7 +326,7 @@ async function mail(subject, lines) {
  *  "Add to calendar" opens the .ics file: an iPhone asks "Add to Calendar", Android opens the calendar app. */
 async function showEvent() {
   try {
-    const d = await (await fetch("/api/event.ics?json=1", { cache: "no-store" })).json();
+    const d = await (await fetch(`/api/event.ics?json=1${DAY ? "&id=" + encodeURIComponent(DAY) : ""}`, { cache: "no-store" })).json();
     if (!d.event) return;
     const e = d.event;
     const when = new Date(e.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })

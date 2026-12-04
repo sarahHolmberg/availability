@@ -8,6 +8,7 @@
  *                agreed (they pressed "I agree"), note (what they wrote with their days),
  *                role ('dancer' or 'videographer', chosen when they join), contract (the link to the contract they signed)
  *   road_settings: settings saved in the organiser's window, e.g. call_times (the times to book a video call)
+ *   road_part  : one row per person per day (several days): their step, free days, call, agreed, signed contract
  *   road_meta  : which one-time jobs already ran (the first fill)
  * Not a function itself: it is outside netlify/functions, and Netlify bundles it into the function that imports it.
  * -----------------------------------------------------------------------
@@ -107,6 +108,25 @@ export function tables(db) {
         if (contract.length) {
           await run(db.sql`UPDATE road_people SET done = done + 1 WHERE done >= 9`);
           console.warn('[ROAD DATABASE] Steps renumbered for the Contract step.');
+        }
+        // Several days (Dec 2026): progress is kept per person per day (road_part). One time: everybody so far goes on the
+        // first day, which is the event that was set until now.
+        await run(db.sql`
+          CREATE TABLE IF NOT EXISTS road_part (
+            who TEXT NOT NULL, event TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, days TEXT NOT NULL DEFAULT '[]',
+            call TEXT, agreed BOOLEAN NOT NULL DEFAULT false, contract TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (who, event)
+          )`);
+        const days = await run(db.sql`INSERT INTO road_meta (name) VALUES ('days-2026-12') ON CONFLICT DO NOTHING RETURNING name`);
+        if (days.length) {
+          let ev = null;
+          try { ev = JSON.parse((await run(db.sql`SELECT value FROM road_settings WHERE name = 'event'`))[0]?.value || 'null'); } catch {}
+          const first = { id: 'e1', title: ev?.title || 'Dance meet', date: ev?.date || '', start: ev?.start || '', end: ev?.end || '', location: ev?.location || '', details: ev?.details || '' };
+          await run(db.sql`INSERT INTO road_settings (name, value) VALUES ('events', ${JSON.stringify([first])}) ON CONFLICT (name) DO NOTHING`);
+          await run(db.sql`
+            INSERT INTO road_part (who, event, done, days, call, agreed, contract)
+            SELECT who, 'e1', done, days, call, agreed, contract FROM road_people ON CONFLICT DO NOTHING`);
+          console.warn('[ROAD DATABASE] Days: everybody is on the first day now.');
         }
       })().catch((err) => { ready = null; throw err; });
     }

@@ -8,7 +8,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const box = $("tix"), track = $("tixTrack");
-  let shown = 0, count = 0, who = "";
+  let shown = 0, count = 0, who = "", days = [];
 
   /** Whose tickets the link is for: /username/tickets (or ?tickets=username). */
   const m = location.pathname.match(/^\/([\w.]+)\/tickets\/?$/);
@@ -80,6 +80,8 @@
     } catch (err) { console.error("[TICKETS] could not be read:", err); wait.textContent = "The tickets could not be loaded. Check your connection."; return; }
     track.textContent = "";
     count = tickets.length;
+    days = tickets.map((t) => t.event);
+    const many = new Set(days).size > 1; // tickets for several days: each says its day
     if (!count) { const e = document.createElement("p"); e.className = "tixEmpty"; e.textContent = "No tickets yet"; track.append(e); }
     tickets.forEach((t, i) => {
       const slide = document.createElement("figure"); slide.className = "tixSlide";
@@ -95,7 +97,7 @@
       paper.addEventListener("keydown", (e) => { if (e.key === "Enter") full(i); });
       const cap = document.createElement("figcaption"), a = document.createElement("a");
       a.href = t.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open ↗";
-      cap.append(document.createTextNode(t.file + " "), a);
+      cap.append(document.createTextNode((many && t.dayLabel ? `${t.dayLabel} · ` : "") + t.file + " "), a);
       slide.append(paper, cap);
       track.append(slide);
       if (t.type === "pdf") drawPdf(slide, t.url);
@@ -117,11 +119,11 @@
     $("tixCover").hidden = true;
     setTimeout(askCalendar, 1100); // a moment to see the tickets, then the event
   });
-  /** The event set on the admin board, to add to their calendar in one tap (nothing when there is no event). */
+  /** The day of the ticket on screen (set on the admin board), to add to their calendar in one tap (nothing when there is no event). */
   async function askCalendar() {
     if (box.hidden) return;
     try {
-      const d = await (await fetch("/api/event.ics?json=1", { cache: "no-store" })).json();
+      const d = await (await fetch(`/api/event.ics?json=1${days[shown] ? "&id=" + encodeURIComponent(days[shown]) : ""}`, { cache: "no-store" })).json();
       if (!d.event || box.hidden) return;
       const e = d.event;
       $("tixCalTitle").textContent = `📅 ${e.title}`;

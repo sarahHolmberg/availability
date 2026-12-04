@@ -92,7 +92,21 @@
   .times { display: flex; flex-wrap: wrap; gap: 6px; }
   .time { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border-radius: 99px; border: 1px solid var(--line); font-weight: 600; font-size: 14px; }
   .time button { width: 28px; height: 28px; border-radius: 50%; background: var(--bg); }
+  /* a person's days */
+  .days { grid-column: 1 / -1; display: grid; gap: 6px; padding-top: 6px; }
+  .dayLine { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .dayLine label { display: inline-flex; gap: 6px; align-items: center; padding: 5px 10px; border: 1px solid var(--line); border-radius: 99px; font-weight: 700; font-size: 13px; cursor: pointer; min-width: 7.5em; }
+  .dayLine label.on { border-color: var(--ink); }
+  .dayLine input[type=checkbox] { accent-color: #fff; }
+  .dayLine select { width: auto; min-height: 36px; padding: 6px 10px; font-size: 14px; }
+  .dayLine .soft { font-size: 13px; }
+  .dayBlock { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .dayBlock h4 { grid-column: 1 / -1; margin: 0; font-size: 15px; }
+  .dayCard { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 14px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .dayCard h3 { grid-column: 1 / -1; }
   @media (max-width: 640px) {
+    .personTop { grid-template-columns: auto 1fr; }
+    .personTop .actions { grid-column: 1 / -1; grid-row: auto; flex-wrap: wrap; }
     .steps li { grid-template-columns: 2em 3.4em 1fr; }
     .steps li .badge, .steps li .ghost, .steps li .danger { grid-column: auto; }
   }
@@ -118,6 +132,7 @@
   <main id="board" hidden>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="people" aria-selected="true">People</button>
+      <button type="button" role="tab" data-tab="days" aria-selected="false">Days</button>
       <button type="button" role="tab" data-tab="steps" aria-selected="false">Steps</button>
       <button type="button" role="tab" data-tab="settings" aria-selected="false">Call times & contract</button>
     </div>
@@ -137,6 +152,16 @@
         </div>
       </form>
       <div id="people" style="display:grid;gap:10px"></div>
+    </section>
+
+    <!-- Days: each day of the event; the road goes through every step once per day -->
+    <section id="tab-days" hidden>
+      <div class="box">
+        <h3>📅 The days</h3>
+        <p class="soft">The road goes through all the steps for each day, and ends each day at its date (glowing). Everybody is on the days you tick for them (People). After signing the contract, a dancer can add their day to their calendar in one tap.</p>
+      </div>
+      <div id="dayList" style="display:grid;gap:10px"></div>
+      <button id="addDay" class="ghost" type="button" style="justify-self:start">+ Add a day</button>
     </section>
 
     <!-- Steps -->
@@ -161,27 +186,16 @@
     <section id="tab-settings" hidden>
       <div class="box">
         <h3>🗓️ Video call times</h3>
+        <p class="soft">For every day: a time booked by someone is taken for everybody.</p>
         <div id="times" class="times"></div>
         <form id="addTime" class="row">
           <input id="newTime" type="datetime-local" aria-label="New call time" style="width:auto;flex:1">
           <button class="primary" type="submit">Add</button>
         </form>
       </div>
-      <form id="eventForm" class="box" autocomplete="off">
-        <h3>📅 The event</h3>
-        <p class="soft">After a dancer signs the contract, they can add this to their calendar in one tap (iPhone, Android, Google, Outlook).</p>
-        <div class="editor" style="border:0;padding:0">
-          <label class="field"><span>Name of the event</span><input id="evTitle" type="text" maxlength="120" placeholder="Dance meet"></label>
-          <label class="field"><span>Location</span><input id="evPlace" type="text" maxlength="200" placeholder="e.g. Studio 4, Göteborg"></label>
-          <label class="field"><span>Day</span><input id="evDate" type="date"></label>
-          <div class="field"><span>Time (empty = all day)</span><div class="row"><input id="evStart" type="time" aria-label="Starts" style="flex:1"><span class="soft">to</span><input id="evEnd" type="time" aria-label="Ends" style="flex:1"></div></div>
-          <label class="field wide"><span>Details</span><textarea id="evDetails" rows="3" maxlength="1000" placeholder="What to bring, who to ask for…"></textarea></label>
-        </div>
-        <div class="row"><button class="primary" type="submit">Save the event</button><a class="link" href="/api/event.ics" id="evTry">Try it: add to my calendar</a></div>
-      </form>
       <form id="moveForm" class="box" autocomplete="off">
         <h3>🚚 Copy everything from the old site</h3>
-        <p class="soft">Copies the people (with everything they gave), the steps, call times, the event, every contract and every ticket from the old site into this one. <b>It replaces what is here.</b> The old site stays as it is.</p>
+        <p class="soft">Copies the people (with everything they gave, on every day), the steps, call times, the days, every contract and every ticket from the old site into this one. <b>It replaces what is here.</b> The old site stays as it is.</p>
         <div class="row">
           <input id="moveFrom" type="text" value="https://colon-four.netlify.app" aria-label="The old site's address" spellcheck="false" autocapitalize="none">
           <input id="moveKey" type="password" placeholder="The old site's admin password" aria-label="The old site's admin password" style="flex:1;min-width:180px">
@@ -208,8 +222,9 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 let KEY = "";
 try { KEY = sessionStorage.getItem("availability.key") || ""; } catch {}
-let DATA = { people: [], steps: [], callTimes: [] };
+let DATA = { people: [], events: [], steps: [], callTimes: [] };
 let openEditor = null; // the username whose editor is open
+let newDay = false;    // the "Add a day" card is open
 
 // ------------------------------ talking to the database ------------------------------
 async function api(body) {
@@ -253,7 +268,7 @@ $("logout").addEventListener("click", () => logout());
 // ------------------------------ tabs ------------------------------
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
-  for (const t of ["people", "steps", "settings"]) $("tab-" + t).hidden = t !== b.dataset.tab;
+  for (const t of ["people", "days", "steps", "settings"]) $("tab-" + t).hidden = t !== b.dataset.tab;
   if (b.dataset.tab === "settings") showContract("", $("contractAll"));
 }));
 
@@ -262,6 +277,10 @@ const stops = () => [{ icon: "🚩", title: "Start" }, ...DATA.steps];
 const OWN = ["days", "call", "games", "food", "songs", "agree", "contract"];
 const label = (p) => p.name + (p.role === "videographer" ? " 🎥" : "");
 const timeWords = (t) => { const d = new Date(t); return isNaN(d) ? t : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + " · " + t.slice(11, 16); };
+/** A day as a short name: "12 Dec" (or its title when it has no date yet). */
+const dayShort = (d) => (d ? (d.date ? new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : d.title || "Day") : "");
+const dayLong = (d) => (d.date ? new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long", year: "numeric" }) : "no date yet");
+const dayOf = (id) => DATA.events.find((d) => d.id === id);
 /** "2026-12-10, 2026-12-12 to 2026-12-14" -> the single days */
 function parseDays(text) {
   const out = [];
@@ -290,21 +309,21 @@ function roleToggle(box, value) {
   return () => box.querySelector('[aria-checked="true"]').dataset.role;
 }
 const newRole = roleToggle($("newRole"), "dancer");
+/** A step list (Start, 1. …) as a select, with the person's step chosen. */
+function stepSelect(done, aria) {
+  const sel = el("select"); sel.setAttribute("aria-label", aria);
+  stops().forEach((s, i) => { const o = el("option", "", `${i ? i + ". " : ""}${s.icon} ${s.title}`); o.value = i; if (i === done) o.selected = true; sel.append(o); });
+  return sel;
+}
 
 // ------------------------------ draw everything ------------------------------
 function draw() {
-  drawPeople(); drawSteps(); drawTimes(); drawEvent();
-}
-function drawEvent() {
-  const e = DATA.event || {};
-  $("evTry").hidden = !e.date;
-  if (document.activeElement && document.activeElement.closest("#eventForm input, #eventForm textarea")) return; // not while typing
-  $("evTitle").value = e.title || ""; $("evPlace").value = e.location || ""; $("evDate").value = e.date || "";
-  $("evStart").value = e.start || ""; $("evEnd").value = e.end || ""; $("evDetails").value = e.details || "";
+  drawPeople(); drawDays(); drawSteps(); drawTimes();
 }
 
+// ------------------------------ people ------------------------------
 function drawPeople() {
-  const box = $("people"), st = stops();
+  const box = $("people");
   box.textContent = "";
   if (!DATA.people.length) box.append(el("p", "soft", "Nobody yet."));
   DATA.people.forEach((p, n) => {
@@ -312,36 +331,53 @@ function drawPeople() {
     const card = el("div", "person" + (on ? "" : " off"));
     const top = el("div", "personTop"), dot = el("span", "dot");
     dot.style.setProperty("--c", `var(--p${n % 5})`);
-    const at = st[Math.min(p.done, st.length - 1)];
     top.append(dot, el("b", "", label(p)));
     const actions = el("div", "actions");
     const edit = el("button", "ghost", openEditor === p.name ? "Close" : "Edit"); edit.type = "button";
     edit.addEventListener("click", () => { openEditor = openEditor === p.name ? null : p.name; drawPeople(); });
     const del = el("button", "ghost danger", "Remove"); del.type = "button";
-    del.addEventListener("click", () => { if (confirm(`Remove ${p.name}? Their username stops working and everything they gave is deleted.`)) act({ action: "admin-remove", name: p.name }, `${p.name} removed.`); });
-    const move = el("select"); move.setAttribute("aria-label", `${p.name}: on step`); move.style.width = "auto";
-    st.forEach((s, i) => { const o = el("option", "", `${i ? i + ". " : ""}${s.icon} ${s.title}`); o.value = i; if (i === p.done) o.selected = true; move.append(o); });
-    move.addEventListener("change", () => act({ action: "admin-save", name: p.name, done: Number(move.value) }, `${p.name} moved to ${st[move.value].title}.`));
+    del.addEventListener("click", () => { if (confirm(`Remove ${p.name}? Their username stops working and everything they gave is deleted (on every day).`)) act({ action: "admin-remove", name: p.name }, `${p.name} removed.`); });
     // Active: on the road. Off: gone from the road (and their username does not work), everything kept
     const sw = el("button", "switch"); sw.type = "button"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", on);
     sw.setAttribute("aria-label", `${p.name}: active`);
     sw.append(el("i"), on ? "Active" : "Inactive");
     sw.addEventListener("click", () => act({ action: "admin-save", name: p.name, active: !on }, on ? `${p.name} is off the roadmap (everything kept).` : `${p.name} is back on the roadmap.`));
-    actions.append(sw, move, edit, del);
-    top.append(actions, el("span", "soft", `${on ? "" : "Inactive · "}${p.done ? `Step ${p.done}` : "Not started"} · ${at.icon} ${at.title}${p.agreed ? " · 🤝 agreed" : ""}${p.contract ? " · ✍️ signed" : ""}`));
+    actions.append(sw, edit, del);
+    top.append(actions, el("span", "soft", on ? (p.parts.length ? `${p.parts.length} ${p.parts.length === 1 ? "day" : "days"}` : "On no day yet: tick a day below") : "Inactive"));
+    // their days: tick which days they are on, and the step they are on for each
+    const days = el("div", "days");
+    for (const d of DATA.events) {
+      const part = p.parts.find((r) => r.event === d.id), line = el("div", "dayLine");
+      const l = el("label", part ? "on" : ""), cb = el("input"); cb.type = "checkbox"; cb.checked = !!part;
+      cb.setAttribute("aria-label", `${p.name} on ${d.title} (${dayShort(d)})`);
+      cb.addEventListener("change", () => {
+        if (!cb.checked && !confirm(`Take ${p.name} off ${d.title} (${dayShort(d)})? What they did for that day (free days, call, contract) is deleted.`)) { cb.checked = true; return; }
+        act({ action: "admin-save", name: p.name, event: d.id, on: cb.checked }, cb.checked ? `${p.name} is on ${dayShort(d)}.` : `${p.name} is off ${dayShort(d)}.`);
+      });
+      l.append(cb, dayShort(d));
+      line.append(l);
+      if (part) {
+        const sel = stepSelect(part.done, `${p.name} on ${dayShort(d)}: on step`), st = stops();
+        sel.addEventListener("change", () => act({ action: "admin-save", name: p.name, event: d.id, done: Number(sel.value) }, `${p.name} (${dayShort(d)}) moved to ${st[sel.value].title}.`));
+        line.append(sel, el("span", "soft", [part.agreed && "🤝 agreed", part.contract && "✍️ signed", part.call && "🗓️ call booked"].filter(Boolean).join(" · ")));
+      }
+      days.append(line);
+    }
+    top.append(days);
     card.append(top);
     if (openEditor === p.name) card.append(editor(p));
     box.append(card);
   });
 }
 
-/** Everything about one person, to change. Save sends it all at once. */
+/** Everything about one person, to change: what goes for every day (role, games, food, songs, note, their own
+ *  contract), then each of their days (free days, call, agreed, signed contract, tickets). Save sends it all. */
 function editor(p) {
   const f = el("form", "editor"); f.autocomplete = "off";
-  const field = (title, node, wide) => {
+  const field = (title, node, wide, into = f) => {
     const w = el("div", "field" + (wide ? " wide" : ""));
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(node.tagName)) node.setAttribute("aria-label", title);
-    w.append(el("span", "", title), node); f.append(w); return node;
+    w.append(el("span", "", title), node); into.append(w); return node;
   };
 
   // role
@@ -349,21 +385,6 @@ function editor(p) {
   roles.innerHTML = '<button type="button" role="radio" data-role="dancer">💃 Dancer</button><button type="button" role="radio" data-role="videographer">🎥 Videographer</button>';
   const getRole = roleToggle(roles, p.role || "dancer");
   field("Role", roles);
-  // step
-  const step = el("select");
-  stops().forEach((s, i) => { const o = el("option", "", `${i ? i + ". " : ""}${s.icon} ${s.title}`); o.value = i; if (i === p.done) o.selected = true; step.append(o); });
-  field("On step", step);
-  // days
-  const days = el("textarea"); days.rows = 2; days.value = daysText(p.days || []); days.placeholder = "2026-12-10, 2026-12-12 to 2026-12-14";
-  field("Days free", days, true);
-  // the call
-  const call = el("select"); call.append(el("option", "", "—"));
-  const booked = p.call?.times?.[0];
-  [...new Set([...DATA.callTimes, ...(booked ? [booked] : [])])].sort().forEach((t) => { const o = el("option", "", timeWords(t)); o.value = t; if (t === booked) o.selected = true; call.append(o); });
-  call.firstChild.value = "";
-  const callOther = el("input"); callOther.type = "text"; callOther.value = p.call?.other || ""; callOther.placeholder = "Or a time they wrote";
-  const callBox = el("div", "field"); callBox.append(call, callOther);
-  field("Video call", callBox);
   // games and food: the choices, and the boxes
   const ticks = (form, saved) => {
     const box = el("div", "field"), checks = el("div", "checks"), inputs = {};
@@ -375,27 +396,15 @@ function editor(p) {
     for (const x of form.fields) { const i = el("input"); i.type = "text"; i.placeholder = x.label; i.value = saved?.[x.id] || ""; inputs[x.id] = i; box.append(i); }
     return { box, read: () => { const a = { [form.pickKey]: [...checks.querySelectorAll("input:checked")].map((c) => c.value) }; for (const k in inputs) a[k] = inputs[k].value.trim(); return a; } };
   };
-  const games = ticks(STEP_FORMS.games, p.games); field("Games", games.box);
-  const food = ticks(STEP_FORMS.food, p.food); field("Food", food.box);
+  const games = ticks(STEP_FORMS.games, p.games); field("Games (every day)", games.box);
+  const food = ticks(STEP_FORMS.food, p.food); field("Food (every day)", food.box);
   // songs
   const songs = el("div", "field"), songInputs = STEP_FORMS.songs.fields.map((x) => { const i = el("input"); i.type = "text"; i.placeholder = x.label; i.value = p.songs?.[x.id] || ""; songs.append(i); return [x.id, i]; });
-  field("Songs", songs);
-  // agreed, note
-  const agreed = el("div", "checks"), ag = el("input"); ag.type = "checkbox"; ag.checked = !!p.agreed;
-  const agl = el("label"); agl.append(ag, "Agreed"); agreed.append(agl);
-  field("Agreed", agreed);
+  field("Songs (every day)", songs);
   const note = el("textarea"); note.rows = 2; note.value = p.note || ""; note.maxLength = 500;
   field("Note", note);
-  // the contract: the signed one, and their own contract to sign
+  // their own contract to sign
   const cBox = el("div", "field");
-  const signed = el("p");
-  let clearSigned = false;
-  if (p.contract) {
-    const a = el("a", "", "Open the signed contract"); a.href = p.contract; a.target = "_blank"; signed.append("✍️ ", a, " ");
-    const clear = el("button", "link", "Clear"); clear.type = "button";
-    clear.addEventListener("click", () => { clearSigned = true; signed.textContent = "Will be cleared when you save."; });
-    signed.append(clear);
-  } else signed.append("Not signed yet");
   const ownNow = el("p", "soft"), file = el("input"); file.type = "file"; file.accept = "application/pdf,.pdf";
   const up = el("button", "ghost", "Upload their contract"); up.type = "button";
   up.addEventListener("click", async () => {
@@ -407,54 +416,98 @@ function editor(p) {
     if (!r.ok) { ownNow.textContent = d.error || "Not uploaded."; return; }
     showContract(p.name, ownNow);
   });
-  cBox.append(signed, el("span", "soft", "Contract to sign"), ownNow, file, up);
+  cBox.append(ownNow, file, up);
   showContract(p.name, ownNow);
-  field("Contract", cBox, true);
-  // tickets: the list, upload more, and the link to send them
-  const tBox = el("div", "field"), tList = el("div", "times"), tFile = el("input"), tUp = el("button", "ghost", "Upload tickets"), tMsg = el("p", "error");
-  tFile.type = "file"; tFile.multiple = true; tFile.accept = "application/pdf,.pdf,image/png,image/jpeg,image/webp";
-  tUp.type = "button";
+  field("Contract to sign", cBox, true);
+
+  // each of their days
   const link = `${location.origin}/${encodeURIComponent(p.name)}/tickets`;
+  let allTickets = [];
+  const ticketLists = [];
+  const showTickets = (list) => { allTickets = list; ticketLists.forEach((fn) => fn()); };
+  fetch(`/api/tickets?for=${encodeURIComponent(p.name)}`, { cache: "no-store" }).then((r) => r.json()).then((d) => showTickets(d.tickets || [])).catch(() => {});
+  const reads = [];
+  if (!p.parts.length) f.append(el("p", "soft wide", "Not on any day yet: tick a day above."));
+  for (const part of p.parts) {
+    const d = dayOf(part.event) || { id: part.event, title: part.event };
+    const block = el("div", "dayBlock");
+    block.append(el("h4", "", `📅 ${d.title} · ${dayShort(d)}`));
+    const days = el("textarea"); days.rows = 2; days.value = daysText(part.days || []); days.placeholder = "2026-12-10, 2026-12-12 to 2026-12-14";
+    field("Days free", days, false, block);
+    // the call
+    const call = el("select"); call.append(el("option", "", "—"));
+    const booked = part.call?.times?.[0];
+    [...new Set([...DATA.callTimes, ...(booked ? [booked] : [])])].sort().forEach((t) => { const o = el("option", "", timeWords(t)); o.value = t; if (t === booked) o.selected = true; call.append(o); });
+    call.firstChild.value = "";
+    const callOther = el("input"); callOther.type = "text"; callOther.value = part.call?.other || ""; callOther.placeholder = "Or a time they wrote";
+    const callBox = el("div", "field"); callBox.append(call, callOther);
+    field("Video call", callBox, false, block);
+    // agreed, the signed contract
+    const agreed = el("div", "checks"), ag = el("input"); ag.type = "checkbox"; ag.checked = !!part.agreed;
+    const agl = el("label"); agl.append(ag, "Agreed"); agreed.append(agl);
+    field("Agreed", agreed, false, block);
+    const signed = el("p");
+    let clearSigned = false;
+    if (part.contract) {
+      const a = el("a", "", "Open the signed contract"); a.href = part.contract; a.target = "_blank"; signed.append("✍️ ", a, " ");
+      const clear = el("button", "link", "Clear"); clear.type = "button";
+      clear.addEventListener("click", () => { clearSigned = true; signed.textContent = "Will be cleared when you save."; });
+      signed.append(clear);
+    } else signed.append("Not signed yet");
+    field("Signed contract", signed, false, block);
+    // tickets for this day
+    const tBox = el("div", "field"), tList = el("div", "times"), tFile = el("input"), tUp = el("button", "ghost", "Upload tickets"), tMsg = el("p", "error");
+    tFile.type = "file"; tFile.multiple = true; tFile.accept = "application/pdf,.pdf,image/png,image/jpeg,image/webp";
+    tFile.setAttribute("aria-label", `Tickets for ${dayShort(d)}`);
+    tUp.type = "button";
+    const paint = () => {
+      tList.textContent = "";
+      const list = allTickets.filter((t) => t.event === d.id);
+      if (!list.length) tList.append(el("span", "soft", "No tickets yet."));
+      for (const t of list) {
+        const chip = el("span", "time"), a = el("a", "", (t.type === "pdf" ? "📄 " : "🖼️ ") + t.file), x = el("button", "", "×");
+        a.href = t.url; a.target = "_blank"; x.type = "button"; x.setAttribute("aria-label", "Remove " + t.file);
+        x.addEventListener("click", async () => {
+          if (!confirm(`Remove the ticket ${t.file}?`)) return;
+          const r = await fetch(`/api/tickets?for=${encodeURIComponent(p.name)}&remove=${t.id}`, { method: "POST", headers: { "X-Key": KEY } });
+          const res = await r.json().catch(() => ({}));
+          if (r.ok) showTickets(res.tickets || []); else tMsg.textContent = res.error || "Not removed.";
+        });
+        chip.append(a, x); tList.append(chip);
+      }
+    };
+    ticketLists.push(paint); paint();
+    tUp.addEventListener("click", async () => {
+      const files = [...tFile.files];
+      if (!files.length) return;
+      tMsg.textContent = ""; tUp.disabled = true;
+      for (const file of files) {
+        tUp.textContent = `Uploading ${file.name}…`;
+        const r = await fetch(`/api/tickets?for=${encodeURIComponent(p.name)}&day=${encodeURIComponent(d.id)}`, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream", "X-Key": KEY, "X-File": encodeURIComponent(file.name) }, body: file });
+        const res = await r.json().catch(() => ({}));
+        if (!r.ok) { tMsg.textContent = `${file.name}: ${res.error || "not uploaded"}`; break; }
+        showTickets(res.tickets || []);
+      }
+      tFile.value = ""; tUp.disabled = false; tUp.textContent = "Upload tickets";
+      try { // they moved past the Tickets step of that day: show it (the open editor stays as typed)
+        DATA = await api({ action: "admin-list" });
+        const me = DATA.people.find((x) => x.name === p.name), row = f.closest(".person");
+        const sels = row ? [...row.querySelectorAll(".dayLine select")] : [];
+        me?.parts.forEach((r) => { const k = DATA.events.filter((ev) => me.parts.some((x) => x.event === ev.id)).findIndex((ev) => ev.id === r.event); if (sels[k]) sels[k].value = r.done; });
+      } catch {}
+    });
+    tBox.append(tList, tFile, tUp, tMsg);
+    field("Tickets", tBox, false, block);
+    f.append(block);
+    reads.push(() => ({ event: d.id, days: parseDays(days.value), agreed: ag.checked, clearSigned,
+      call: call.value || callOther.value.trim() ? { times: call.value ? [call.value] : [], other: callOther.value.trim() } : null }));
+  }
+  // the tickets link (one link for all their days)
   const linkRow = el("div", "row"), linkA = el("a", "", link), copy = el("button", "link", "Copy");
   linkA.href = link; linkA.target = "_blank"; copy.type = "button";
   copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(link); copy.textContent = "Copied ✓"; } catch { copy.textContent = "Select the link"; } setTimeout(() => { copy.textContent = "Copy"; }, 1800); });
   linkRow.append(linkA, copy);
-  const showTickets = (list) => {
-    tList.textContent = "";
-    if (!list.length) tList.append(el("span", "soft", "No tickets yet."));
-    for (const t of list) {
-      const chip = el("span", "time"), a = el("a", "", (t.type === "pdf" ? "📄 " : "🖼️ ") + t.file), x = el("button", "", "×");
-      a.href = t.url; a.target = "_blank"; x.type = "button"; x.setAttribute("aria-label", "Remove " + t.file);
-      x.addEventListener("click", async () => {
-        if (!confirm(`Remove the ticket ${t.file}?`)) return;
-        const r = await fetch(`/api/tickets?for=${encodeURIComponent(p.name)}&remove=${t.id}`, { method: "POST", headers: { "X-Key": KEY } });
-        const d = await r.json().catch(() => ({}));
-        if (r.ok) showTickets(d.tickets || []); else tMsg.textContent = d.error || "Not removed.";
-      });
-      chip.append(a, x); tList.append(chip);
-    }
-  };
-  tUp.addEventListener("click", async () => {
-    const files = [...tFile.files];
-    if (!files.length) return;
-    tMsg.textContent = ""; tUp.disabled = true;
-    for (const file of files) {
-      tUp.textContent = `Uploading ${file.name}…`;
-      const r = await fetch(`/api/tickets?for=${encodeURIComponent(p.name)}`, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream", "X-Key": KEY, "X-File": encodeURIComponent(file.name) }, body: file });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { tMsg.textContent = `${file.name}: ${d.error || "not uploaded"}`; break; }
-      showTickets(d.tickets || []);
-    }
-    tFile.value = ""; tUp.disabled = false; tUp.textContent = "Upload tickets";
-    try { DATA = await api({ action: "admin-list" }); drawSteps(); drawTimes(); // they moved past the Tickets step
-      const top = tBox.closest(".person").querySelector(".personTop .soft"), st = stops(), me = DATA.people.find((x) => x.name === p.name);
-      if (top && me) top.textContent = `Step ${me.done} · ${st[Math.min(me.done, st.length - 1)].icon} ${st[Math.min(me.done, st.length - 1)].title}`;
-      const sel = tBox.closest(".person").querySelector(".actions select"); if (sel && me) sel.value = me.done;
-    } catch {}
-  });
-  fetch(`/api/tickets?for=${encodeURIComponent(p.name)}`, { cache: "no-store" }).then((r) => r.json()).then((d) => showTickets(d.tickets || [])).catch(() => {});
-  tBox.append(tList, tFile, tUp, tMsg, el("span", "soft", "Their tickets link"), linkRow);
-  field("Tickets", tBox, true);
+  field("Their tickets link", linkRow, true);
   // save
   const bar = el("div", "bar"), save = el("button", "primary", "Save"), msg = el("p", "error");
   save.type = "submit";
@@ -463,17 +516,23 @@ function editor(p) {
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
     msg.textContent = "";
-    let d;
-    try { d = parseDays(days.value); } catch (err) { msg.textContent = err.message; return; }
+    let parts;
+    try { parts = reads.map((r) => r()); } catch (err) { msg.textContent = err.message; return; }
     const songsAns = Object.fromEntries(songInputs.map(([k, i]) => [k, i.value.trim()]));
-    const body = {
-      action: "admin-save", name: p.name, role: getRole(), done: Number(step.value), days: d,
-      call: call.value || callOther.value.trim() ? { times: call.value ? [call.value] : [], other: callOther.value.trim() } : null,
-      games: games.read(), food: food.read(), songs: songsAns, agreed: ag.checked, note: note.value,
-    };
-    if (clearSigned) body.contract = null;
     save.disabled = true;
-    if (await act(body, `${p.name} saved.`)) openEditor = p.name, drawPeople();
+    try {
+      // what goes for every day first, then each day
+      await api({ action: "admin-save", name: p.name, role: getRole(), games: games.read(), food: food.read(), songs: songsAns, note: note.value });
+      for (const r of parts) {
+        const body = { action: "admin-save", name: p.name, event: r.event, days: r.days, call: r.call, agreed: r.agreed };
+        if (r.clearSigned) body.contract = null;
+        await api(body);
+      }
+      openEditor = p.name;
+      await act({ action: "admin-list" }, `${p.name} saved.`);
+    } catch (err) {
+      if (err.status === 403) logout("Wrong password"); else msg.textContent = err.message;
+    }
     save.disabled = false;
   });
   return f;
@@ -494,8 +553,64 @@ $("addPerson").addEventListener("submit", async (e) => {
   const name = $("newName").value.trim().replace(/^@/, "");
   if (!name) return;
   if (DATA.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) { $("msg").className = "error"; $("msg").textContent = `${name} is already on the list.`; return; }
-  if (await act({ action: "admin-save", name, role: newRole(), done: 0 }, `${name} added.`)) $("newName").value = "";
+  if (await act({ action: "admin-save", name, role: newRole() }, `${name} added (on the next day; tick other days below).`)) $("newName").value = "";
 });
+
+// ------------------------------ days ------------------------------
+function drawDays() {
+  const box = $("dayList");
+  if (box.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return; // not while typing
+  box.textContent = "";
+  DATA.events.forEach((d, n) => box.append(dayCard(d, n)));
+  if (newDay) box.append(dayCard(null, DATA.events.length));
+  $("addDay").hidden = newDay;
+}
+/** One day, to change (or a new one when d is null). */
+function dayCard(d, n) {
+  const f = el("form", "dayCard"); f.autocomplete = "off";
+  const on = d ? DATA.people.filter((p) => p.parts.some((r) => r.event === d.id)).length : 0;
+  f.append(el("h3", "", d ? `Day ${n + 1} · ${dayLong(d)}${on ? ` · ${on} ${on === 1 ? "person" : "people"}` : ""}` : "New day"));
+  const input = (title, type, value, extra = {}) => {
+    const w = el("label", "field"), i = el(type === "textarea" ? "textarea" : "input");
+    if (type !== "textarea") i.type = type; else i.rows = 2;
+    i.value = value || ""; Object.assign(i, extra);
+    w.append(el("span", "", title), i); f.append(w); return i;
+  };
+  const title = input("Name", "text", d?.title, { maxLength: 120, placeholder: "Dance meet" });
+  const date = input("Day", "date", d?.date);
+  const place = input("Location", "text", d?.location, { maxLength: 200, placeholder: "e.g. Studio 4, Göteborg" });
+  const time = el("div", "field"), row = el("div", "row"), start = el("input"), end = el("input");
+  start.type = end.type = "time"; start.value = d?.start || ""; end.value = d?.end || ""; start.style.flex = end.style.flex = "1";
+  start.setAttribute("aria-label", "Starts"); end.setAttribute("aria-label", "Ends");
+  row.append(start, el("span", "soft", "to"), end); time.append(el("span", "", "Time (empty = all day)"), row); f.append(time);
+  const details = input("Details", "textarea", d?.details, { maxLength: 1000, placeholder: "What to bring, who to ask for…" });
+  details.parentElement.classList.add("wide");
+  const bar = el("div", "row wide"), save = el("button", "primary", d ? "Save" : "Add the day");
+  save.type = "submit"; bar.append(save);
+  if (d && d.date) { const a = el("a", "link", "Try it: add to my calendar"); a.href = `/api/event.ics?id=${encodeURIComponent(d.id)}`; bar.append(a); }
+  if (d) {
+    const del = el("button", "ghost danger", "Remove the day"); del.type = "button";
+    del.disabled = DATA.events.length < 2; if (del.disabled) del.title = "There must be at least one day";
+    del.addEventListener("click", () => {
+      if (confirm(`Remove ${d.title} (${dayLong(d)})?${on ? ` ${on} ${on === 1 ? "person is" : "people are"} on it: what they did for that day is deleted (their games, food and songs stay).` : ""}`)) act({ action: "admin-day-remove", id: d.id }, "Day removed.");
+    });
+    bar.append(del);
+  } else {
+    const cancel = el("button", "link", "Cancel"); cancel.type = "button";
+    cancel.addEventListener("click", () => { newDay = false; drawDays(); });
+    bar.append(cancel);
+  }
+  f.append(bar);
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!title.value.trim()) { title.focus(); return; }
+    const day = { ...(d ? { id: d.id } : {}), title: title.value.trim(), date: date.value, start: start.value, end: end.value, location: place.value.trim(), details: details.value.trim() };
+    document.activeElement?.blur();
+    if (await act({ action: "admin-day-save", day }, d ? "Day saved." : "Day added. Tick who is on it under People.")) { newDay = false; drawDays(); }
+  });
+  return f;
+}
+$("addDay").addEventListener("click", () => { newDay = true; drawDays(); $("dayList").lastElementChild?.querySelector("input")?.focus(); });
 
 // ------------------------------ the steps ------------------------------
 function drawSteps() {
@@ -510,8 +625,8 @@ function drawSteps() {
     save.addEventListener("click", () => act({ action: "admin-step-edit", at, title: title.value, icon: icon.value }, "Step saved."));
     const del = el("button", "ghost danger", "Remove"); del.type = "button";
     del.addEventListener("click", () => {
-      const on = DATA.people.filter((p) => p.done >= at).length;
-      if (confirm(`Remove the step "${s.title}"?${on ? ` ${on} ${on === 1 ? "person is" : "people are"} on it or past it and move one step back.` : ""}`)) act({ action: "admin-step-remove", at }, "Step removed.");
+      const on = DATA.people.flatMap((p) => p.parts).filter((r) => r.done >= at).length;
+      if (confirm(`Remove the step "${s.title}" (on every day)?${on ? ` ${on} ${on === 1 ? "person-day is" : "person-days are"} on it or past it and move one step back.` : ""}`)) act({ action: "admin-step-remove", at }, "Step removed.");
     });
     const up = el("button", "ghost", "↑"), down = el("button", "ghost", "↓");
     up.type = down.type = "button"; up.disabled = at === 1; down.disabled = at === DATA.steps.length;
@@ -563,12 +678,6 @@ $("upAll").addEventListener("submit", async (e) => {
   showContract("", $("contractAll"));
 });
 
-$("eventForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  if (!$("evDate").value) { $("msg").className = "error"; $("msg").textContent = "The event needs a day."; return; }
-  act({ action: "admin-event", event: { title: $("evTitle").value, date: $("evDate").value, start: $("evStart").value, end: $("evEnd").value, location: $("evPlace").value, details: $("evDetails").value } }, "Event saved.");
-});
-
 /** Copy everything from the old site, one short request after the other, telling how it goes. */
 $("moveForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -583,15 +692,15 @@ $("moveForm").addEventListener("submit", async (e) => {
   };
   log.textContent = ""; btn.disabled = true;
   try {
-    const line = say("People, steps, call times, event…");
+    const line = say("People, steps, call times, days…");
     const p = await call({ action: "people", fromKey });
-    line.textContent = `✓ ${p.people.length} people · ${p.steps ?? "the usual"} steps · ${p.callTimes} call times · ${p.event ? "the event" : "no event"}`;
+    line.textContent = `✓ ${p.people.length} people · ${p.steps ?? "the usual"} steps · ${p.callTimes} call times · ${p.days} ${p.days === 1 ? "day" : "days"}`;
     let missed = 0;
     for (const x of p.people) {
       const l = say(`${x.name}…`);
       try {
-        const f = await call({ action: "files", name: x.name, contract: x.contract });
-        l.textContent = `✓ ${x.name}: ${f.signed ? "signed contract, " : ""}${f.own ? "own contract, " : ""}${f.tickets} ticket${f.tickets === 1 ? "" : "s"}${f.missed.length ? ` (not found: ${f.missed.join(", ")})` : ""}`;
+        const f = await call({ action: "files", name: x.name, contracts: x.contracts });
+        l.textContent = `✓ ${x.name}: ${f.signed ? `${f.signed} signed contract${f.signed === 1 ? "" : "s"}, ` : ""}${f.own ? "own contract, " : ""}${f.tickets} ticket${f.tickets === 1 ? "" : "s"}${f.missed.length ? ` (not found: ${f.missed.join(", ")})` : ""}`;
         missed += f.missed.length;
       } catch (err) { l.textContent = `✗ ${x.name}: ${err.message}`; missed++; }
     }

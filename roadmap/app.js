@@ -3,7 +3,7 @@
 // it must be one of the names in the database (the code), and then "You" on the road becomes that username.
 // The people, their days, their step and their answers (call, games, food, agreed) are in the DATABASE (Netlify): the page reads them from
 // /api every time it loads, and saves there when somebody sends (netlify/functions/road.mjs). Every send also goes
-// out by EMAIL (Web3Forms), as a copy for the organiser. The organiser's window: hold a Sunday for 5 seconds.
+// out by EMAIL (Web3Forms), as a copy for the organiser. Hold a Sunday for 5 seconds: the admin board.
 const $ = (id) => document.getElementById(id);
 const WEB3FORMS_URL = "https://api.web3forms.com/submit";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -16,26 +16,70 @@ const key = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 const now = new Date();
 const TODAY = key(now.getFullYear(), now.getMonth(), now.getDate());
 const inMonths = (k) => MONTHS_SHOWN.includes(k.slice(0, 7));
-let PEOPLE = []; // the people from the database (read when the page loads): [{ name, done, days, food }]
+let PEOPLE = []; // everybody on every day: one entry per person per day [{ name, role, event, done, days, agreed, ... }]
 const API = "/api"; // the function netlify/functions/road.mjs
-let CALL_TIMES = [], TAKEN = [], EVENT = null; // EVENT = the event set on the admin board (for calendars) // the times to book a video call (set by the organiser), and the ones already booked
+let CALL_TIMES = [], TAKEN = []; // the times to book a video call (set on the admin board), and the ones already booked
+let DAYS = [];     // the dance days, in date order [{ id, title, date, start, end, location, details }]
+let DAY = null;    // the day the page is about right now (the one of the step you tapped; at first: your own day)
+let EVENT = null;  // that day (for calendars)
+const sameName = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
+/** A day as a short date: "12 Dec" (or its name, when it has no date yet). */
+const dayShort = (d) => (d ? (d.date ? new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : d.title) : "");
+const dayOf = (id) => DAYS.find((d) => d.id === id) || null;
 
-/** Read the road from the database: the people and the call times, as this username sees it (none = as a guest:
- *  some people are hidden from guests, see HIDDEN in netlify/functions/road.mjs). */
+/** Read the road from the database: everybody on every day, the days, the call times, as this username sees it
+ *  (none = as a guest: some people are hidden from guests, see HIDDEN in netlify/functions/road.mjs). */
 async function readRoad(name = myName) {
   const data = name ? await api({ action: "view", name }) : await api();
-  const old = name && PEOPLE.find((p) => p.name.toLowerCase() === name.toLowerCase()); // your own answers are not in this list:
+  const mine = name ? PEOPLE.filter((p) => sameName(p.name, name)) : []; // your own answers are not in this list: keep them
   PEOPLE = data.people || [];
-  const fresh = old && PEOPLE.find((p) => p.name.toLowerCase() === name.toLowerCase());  // keep them
-  if (fresh) for (const k of ["call", "games", "food", "songs", "note", "contract"]) if (old[k] !== undefined && fresh[k] === undefined) fresh[k] = old[k];
-  CALL_TIMES = data.callTimes || [];
-  EVENT = data.event || null;
-  const bare = (list) => JSON.stringify(list.map(({ kind, icon, title, id }) => ({ kind, icon, title, id })));
-  if (Array.isArray(data.steps) && data.steps.length && bare(data.steps) !== bare(STEPS)) {
-    STEPS = data.steps.map(stepWith); // the steps from the database
-    if (R3.cards.length) buildRoad(); // they changed: build the road again
+  for (const old of mine) {
+    const fresh = PEOPLE.find((p) => sameName(p.name, name) && p.event === old.event);
+    if (!fresh) { PEOPLE.push(old); continue; } // a day you are on but have not started: only you know it
+    for (const k of ["call", "games", "food", "songs", "note", "contract"]) if (old[k] !== undefined && fresh[k] === undefined) fresh[k] = old[k];
   }
+  CALL_TIMES = data.callTimes || [];
   TAKEN = data.taken || [];
+  const bare = (list) => JSON.stringify(list.map(({ kind, icon, title, id }) => ({ kind, icon, title, id })));
+  const newDays = Array.isArray(data.events) && data.events.length ? data.events : DAYS.length ? DAYS : [{ id: "e1", title: TITLE, date: "" }];
+  const changed = JSON.stringify(newDays) !== JSON.stringify(DAYS) || (Array.isArray(data.steps) && data.steps.length && bare(data.steps) !== bare(STEPS));
+  DAYS = newDays;
+  if (Array.isArray(data.steps) && data.steps.length) STEPS = data.steps.map(stepWith); // the steps from the database
+  if (!dayOf(DAY)) DAY = pickDay();
+  EVENT = dayOf(DAY);
+  if (changed && R3.items.length) buildRoad(); // days or steps changed: build the road again
+}
+/** Your own day: the first of your days still to come (else your last); a guest: the first day still to come. */
+function pickDay() {
+  const today = new Date().toISOString().slice(0, 10);
+  const mine = myName ? DAYS.filter((d) => PEOPLE.some((p) => p.event === d.id && sameName(p.name, myName))) : [];
+  const list = mine.length ? mine : DAYS;
+  return (list.find((d) => !d.date || d.date >= today) || list[list.length - 1] || DAYS[0] || {}).id || null;
+}
+/** Make this the day the page is about (the calendar, the step windows, the walkthrough). */
+function setDay(id) {
+  if (!id || id === DAY) return;
+  DAY = id; EVENT = dayOf(id);
+  gather();
+  if (myName) loadPicked();
+}
+/** My days on the calendar for the day the page is about: painted on this phone (maybe not sent yet), else from the database. */
+function loadPicked() {
+  const before = load(mine("days"));
+  picked = new Set((Array.isArray(before) ? before : me ? me.list : []).filter((d) => d >= TODAY && inMonths(d)));
+}
+/** My days, in order. */
+const myDays = () => (myName ? DAYS.filter((d) => PEOPLE.some((p) => p.event === d.id && sameName(p.name, myName))) : []);
+/** What to do next on any of my days: the day the page is about first, then my other days in order. */
+function nextAny() {
+  const n = nextFor(me);
+  if (!n || n.todo) return n && { ...n, day: DAY };
+  for (const d of myDays()) {
+    if (d.id === DAY) continue;
+    const p = folkOn(d.id).find((x) => sameName(x.name, myName)), m = nextFor(p);
+    if (m && m.todo) return { ...m, day: d.id };
+  }
+  return n;
 }
 /** A call time as words: "Wed 25 Nov · 18:00". */
 const timeWords = (t) => {
@@ -51,10 +95,11 @@ async function api(body) {
   if (!res.ok) throw Object.assign(new Error(data.error || `The server answered ${res.status}.`), { status: res.status });
   return data;
 }
-/** Put a person from the database in PEOPLE (new, or in place of what was known). */
-function keep(person) {
-  const i = PEOPLE.findIndex((p) => p.name.toLowerCase() === person.name.toLowerCase());
-  if (i < 0) PEOPLE.push(person); else PEOPLE[i] = person;
+/** Put a person's entries from the database in PEOPLE (in place of what was known about them). */
+function keep(res) {
+  const list = (res && res.entries) || [];
+  if (!list.length) return;
+  PEOPLE = PEOPLE.filter((p) => !sameName(p.name, list[0].name)).concat(list);
 }
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -75,23 +120,29 @@ function listDays(days) {
 }
 const load = (k) => { try { return JSON.parse(store.get(k)); } catch { return null; } };
 const save = (k, v) => store.set(k, JSON.stringify(v));
-const mine = (what) => `availability.${what}.${(myName || "_you").toLowerCase()}`; // this phone's own notes: "days" = the days painted but maybe not sent yet
+const mine = (what) => `availability.${what}.${(myName || "_you").toLowerCase()}${myName && DAY ? "." + DAY : ""}`; // this phone's own notes: "days" = the days painted but maybe not sent yet
 
 let myName = null;  // the username typed on this phone (checked by the database), or null = not typed yet: you are "You"
-let me = null;      // that person in folk, or null
-let folk = [];      // everybody on the road, from the database
+let me = null;      // you on the day the page is about (in folk), or null
+let folk = [];      // everybody on the day the page is about
 
-/** Put everybody together from PEOPLE (the database), and find you among them. */
-function gather() {
-  folk = PEOPLE.map((p) => ({ name: p.name, list: listDays(p.days), done: Number(p.done) || 0, agreed: !!p.agreed, role: p.role || "dancer", contract: p.contract || null,
-    answers: { call: p.call || null, food: p.food || null, games: p.games || null, songs: p.songs || null } }));
-  me = (myName && folk.find((p) => p.name.toLowerCase() === myName.toLowerCase())) || null;
-  folk.forEach((p, i) => {
-    p.list = p.list.filter(inMonths); // only the days on the calendar
-    p.colour = `var(--p${i % 5})`;
-    p.done = Math.min(STEPS.length, Math.max(p.done, p.list.length ? 1 : 0)); // days shown = step 1 finished
-  });
+/** One entry (a person on a day) as the page uses it. */
+function person(p) {
+  const names = [...new Set(PEOPLE.map((x) => x.name.toLowerCase()))];
+  const list = listDays(p.days).filter(inMonths); // only the days on the calendar
+  return { name: p.name, event: p.event, list, done: Math.min(STEPS.length, Math.max(Number(p.done) || 0, list.length ? 1 : 0)), agreed: !!p.agreed,
+    role: p.role || "dancer", contract: p.contract || null, colour: `var(--p${names.indexOf(p.name.toLowerCase()) % 5})`, // one colour per person, on every day
+    answers: { call: p.call || null, food: p.food || null, games: p.games || null, songs: p.songs || null } };
 }
+/** Everybody on the day the page is about, and you among them. */
+function gather() {
+  folk = PEOPLE.filter((p) => p.event === DAY).map(person);
+  me = (myName && folk.find((p) => sameName(p.name, myName))) || null;
+}
+/** You on any day (for the Join button): your first entry. */
+const meAny = () => (myName ? PEOPLE.find((p) => sameName(p.name, myName)) || null : null);
+/** Everybody on a given day (for the road, which shows every day at once). */
+const folkOn = (id) => PEOPLE.filter((p) => p.event === id).map(person);
 /** Answers in one line: "Bowling, Darts · table tennis". */
 const answerWords = (x) => Object.values(x || {}).map((v) => (Array.isArray(v) ? v.join(", ") : v)).filter(Boolean).join(" · ");
 
@@ -117,42 +168,63 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 /** Where are you on the road? The step you finished last. Before you typed your username: the very first stop. */
 const nowAt = () => (me ? me.done : 0);
 const allStops = () => [{ icon: "🚩", title: "Start" }, ...STEPS];
-const stepName = (i) => (i ? `Step ${i} of ${STEPS.length}` : "Start");
+const stepName = (i) => (i ? `Step ${i} of ${STEPS.length}${DAYS.length > 1 && EVENT ? " · " + dayShort(EVENT) : ""}` : "Start");
 
 /** A name as shown everywhere, with 🎥 for a videographer. */
 const label = (p) => (p.name || "") + (p.role === "videographer" ? " 🎥" : "");
 
 // ------------------------------ The road in 3D ------------------------------
-// The road runs from the horizon towards you; every step stands on it as a card, with who is there above it, and
-// :fouR at the far end. Next / Back / Play (or pulling the road down) move the camera; tapping a step opens it.
+// The road runs from the horizon towards you, through every day: the day's steps stand on it as cards (who is there
+// above each), and the day ends at its date, glowing; after it the next day's steps, and so on. Next / Back / Play (or
+// pulling the road down) move the camera; tapping a step opens it (for that day), tapping a date shows the day.
 const GAP = 12, FIRST = 9, AHEAD = 7, CAM_H = 3.4, ROAD_W = 4.2, FAR = 120;
 const roadX = (z) => 3.4 * Math.sin(z * 0.043) + 1.6 * Math.sin(z * 0.011); // the road winds gently
-const stepZ = (i) => FIRST + i * GAP;
-let STOPS = allStops(), N = STOPS.length;                                   // N = the end of the road (:fouR)
-let END_Z = stepZ(N - 1) + GAP * 2.2;
-const camAt = (i) => (i >= N ? END_Z - 16 : stepZ(i) - AHEAD);
+let ROAD = [];   // what stands on the road, in order: { type: "start" } | { type: "step", day, i } | { type: "sign", day }
+let Z = [];      // where each one stands
+let N = 0;       // the last place on the road (the last day's date)
+let END_Z = 0;
+const camAt = (g) => (ROAD[g]?.type === "sign" ? Z[g] - 15 : (Z[g] ?? FIRST) - AHEAD);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const R3 = { at: 0, pull: 0, cam: camAt(0), camX: 0, W: 0, H: 0, F: 0, HOR: 0, cards: [], tags: [], finale: null, ctx: null, dragging: false, dragged: false };
+const R3 = { at: 0, pull: 0, cam: FIRST - AHEAD, camX: 0, W: 0, H: 0, F: 0, HOR: 0, items: [], ctx: null, dragging: false, dragged: false };
+/** The place on the road of step i (0 = before step 1) of a day. */
+function gStep(day, i) {
+  if (i > 0) return Math.max(0, ROAD.findIndex((r) => r.type === "step" && r.day === day && r.i === i));
+  const k = DAYS.findIndex((d) => d.id === day);
+  return k <= 0 ? 0 : ROAD.findIndex((r) => r.type === "sign" && r.day === DAYS[k - 1].id); // a day starts at the date before it
+}
+/** Your place on the road (on the day the page is about); a guest: the start. */
+const gNow = () => (me ? gStep(DAY, me.done) : 0);
 
 let roadBuilt = false;
 function buildRoad() {
   const world = $("world");
-  STOPS = allStops(); N = STOPS.length; END_Z = stepZ(N - 1) + GAP * 2.2;
+  ROAD = [{ type: "start" }];
+  for (const d of DAYS) { STEPS.forEach((_, n) => ROAD.push({ type: "step", day: d.id, i: n + 1 })); ROAD.push({ type: "sign", day: d.id }); }
+  Z = []; let z = FIRST;
+  ROAD.forEach((r, g) => { Z[g] = z; z += r.type === "sign" || ROAD[g + 1]?.type === "sign" ? GAP * 1.9 : GAP; }); // more room around each date
+  N = ROAD.length - 1; END_Z = Z[N] + 2;
   world.textContent = ""; $("bar").textContent = "";
   R3.ctx = $("roadCanvas").getContext("2d");
-  if (!roadBuilt) R3.camX = roadX(R3.cam + 12);
-  R3.cards = STOPS.map((s, i) => {
-    const b = el("button", "step3"); b.type = "button";
-    b.innerHTML = `<span class="icon" aria-hidden="true">${s.icon}</span><span class="eyebrow">${i ? `Step ${i}` : "Start"}</span><h2></h2><span class="mark"></span>`;
-    b.querySelector("h2").textContent = s.title;
-    b.setAttribute("aria-label", s.title);
-    b.addEventListener("click", () => { if (!R3.dragged) openStop(i); });
-    world.append(b);
-    return b;
+  if (!roadBuilt) { R3.cam = camAt(0); R3.camX = roadX(R3.cam + 12); }
+  R3.items = ROAD.map((r, g) => {
+    let node;
+    if (r.type === "sign") {
+      node = el("button", "finale3"); node.type = "button";
+      node.addEventListener("click", () => { if (!R3.dragged) openStop(g); });
+    } else {
+      const s = r.type === "start" ? { icon: "🚩", title: "Start" } : STEPS[r.i - 1];
+      node = el("button", "step3"); node.type = "button";
+      node.innerHTML = `<span class="icon" aria-hidden="true">${s.icon}</span><span class="eyebrow"></span><h2></h2><span class="mark"></span>`;
+      node.querySelector("h2").textContent = s.title;
+      node.querySelector(".eyebrow").textContent = r.type === "start" ? "Start" : `Step ${r.i}${DAYS.length > 1 ? " · " + dayShort(dayOf(r.day)) : ""}`;
+      node.setAttribute("aria-label", `${s.title}${r.day && DAYS.length > 1 ? ", " + dayShort(dayOf(r.day)) : ""}`);
+      node.addEventListener("click", () => { if (!R3.dragged) openStop(g); });
+    }
+    const tag = el("div", "people3");
+    world.append(node, tag);
+    $("bar").append(el("i"));
+    return { node, tag };
   });
-  R3.tags = STOPS.map(() => { const t = el("div", "people3"); world.append(t); return t; });
-  R3.finale = el("div", "finale3", ":fouR"); R3.finale.setAttribute("aria-hidden", "true"); world.append(R3.finale);
-  for (let i = 0; i <= N; i++) $("bar").append(el("i"));
   view(Math.min(R3.at, N));
   if (roadBuilt) return;
   roadBuilt = true;
@@ -173,20 +245,24 @@ function project(x, z, y = 0) {
   return { x: R3.W / 2 + ((x - R3.camX) * R3.F) / dz, y: R3.HOR + ((CAM_H - y) * R3.F) / dz, k: R3.F / dz, dz };
 }
 
-/** Tap a step: the Days step opens the calendar, the start opens Join (until you joined), every other step its window. */
-function openStop(i) {
-  view(i);
+/** Tap something on the road: a step opens (for its day: the Days step the calendar, the others their window), the start
+ *  opens Join (until you joined), a date shows that day (and adds it to your calendar). */
+function openStop(g) {
+  const r = ROAD[g];
+  view(g);
   stopPlay();
+  if (r.day) { setDay(r.day); draw(); }
   setTimeout(() => {
-    if (i === 1) return pane(true);
-    if (i === 0 && !me) return askCode();
-    info(i);
+    if (r.type === "sign") return dayInfo(r.day);
+    if (r.type === "start") return meAny() ? info(0) : askCode();
+    if (r.i === 1) return pane(true);
+    info(r.i);
   }, calm.matches ? 0 : 350);
 }
 
-/** Move the camera to a step (N = the end of the road). */
-function view(i) {
-  R3.at = Math.max(0, Math.min(N, i));
+/** Move the camera to a place on the road. */
+function view(g) {
+  R3.at = Math.max(0, Math.min(N, g));
   [...$("bar").children].forEach((b, n) => b.classList.toggle("on", n <= R3.at));
   $("back").disabled = R3.at === 0;
   $("fwd").disabled = R3.at === N;
@@ -219,7 +295,7 @@ const letGo = () => {
   R3.dragging = false; $("stage").classList.remove("dragging");
   const z = camAt(R3.at) + R3.pull;
   let best = 0;
-  for (let i = 0; i <= N; i++) if (Math.abs(camAt(i) - z) < Math.abs(camAt(best) - z)) best = i;
+  for (let g = 0; g <= N; g++) if (Math.abs(camAt(g) - z) < Math.abs(camAt(best) - z)) best = g;
   R3.cam = z; R3.pull = 0; view(best);
   setTimeout(() => { R3.dragged = false; }, 0);
 };
@@ -248,12 +324,12 @@ function frame3() {
   requestAnimationFrame(frame3);
 }
 function paintRoad() {
-  const ctx = R3.ctx, { W, H, HOR } = R3, now = nowAt();
+  const ctx = R3.ctx, { W, H, HOR } = R3, now = gNow();
   ctx.clearRect(0, 0, W, H);
   const g = ctx.createRadialGradient(W / 2, HOR, 0, W / 2, HOR, Math.max(W, H) * 0.7);
   g.addColorStop(0, "rgba(255,255,255,0.10)"); g.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const STEP = 0.5, walkedTo = stepZ(now);
+  const STEP = 0.5, walkedTo = Z[now] ?? FIRST;
   let prev = null;
   for (let z = Math.max(R3.cam + 0.4, 0); z < Math.min(R3.cam + FAR, END_Z + 2); z += STEP) {
     const cx = roadX(z), L = project(cx - ROAD_W / 2, z), R = project(cx + ROAD_W / 2, z);
@@ -274,8 +350,9 @@ function paintRoad() {
     }
     prev = { L, R };
   }
-  STOPS.forEach((_, i) => { // a ring on the road at every step, filled up to where you are
-    const z = stepZ(i), p = project(roadX(z), z);
+  ROAD.forEach((r, i) => { // a ring on the road at every step, filled up to where you are
+    if (r.type === "sign") return;
+    const z = Z[i], p = project(roadX(z), z);
     if (!p || p.dz > FAR) return;
     const fog = Math.max(0, 1 - p.dz / FAR), rx = 0.9 * p.k, ry = rx * (CAM_H / p.dz) * 0.9 + rx * 0.08;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, Math.max(1, ry), 0, 0, Math.PI * 2);
@@ -292,73 +369,115 @@ function put(node, p, s, fade, z) {
 }
 function placeOnRoad() {
   const base = Math.min(1, R3.W / 520);
-  R3.cards.forEach((card, i) => {
-    const z = stepZ(i), p = project(roadX(z), z, 0.15), tag = R3.tags[i];
-    if (!p || p.dz > FAR * 0.85) { card.style.visibility = tag.style.visibility = "hidden"; return; }
-    const s = Math.min(1.1, 3 / Math.pow(p.dz, 0.62)) * base;
-    const fade = Math.min(1, (FAR * 0.85 - p.dz) / 30) * Math.min(1, (p.dz - 0.8) / 2.5);
-    const zi = 1000 - Math.round(p.dz * 4);
-    put(card, p, s, fade, zi);
-    card.tabIndex = fade > 0.3 ? 0 : -1;
-    put(tag, { x: p.x, y: p.y - card.offsetHeight * s - 8 }, Math.min(1, Math.max(0.62, s * 1.05)), tag.childElementCount ? fade : 0, zi + 1);
+  const gate = ROAD.findIndex((r, g) => r.type === "sign" && Z[g] > R3.cam + 1); // the next date ahead: the day after it shows faintly, without names, until you pass it
+  const gateZ = gate < 0 ? Infinity : Z[gate];
+  R3.items.forEach(({ node, tag }, g) => {
+    const z = Z[g], sign = ROAD[g].type === "sign", p = project(roadX(z), z, sign ? 0 : 0.15);
+    if (!p || p.dz > FAR * (sign ? 1 : 0.85)) { node.style.visibility = tag.style.visibility = "hidden"; return; }
+    const s = sign ? Math.max(0.12, Math.min(1.6, 5.5 / Math.pow(p.dz, 0.85))) * base : Math.min(1.1, 3 / Math.pow(p.dz, 0.62)) * base;
+    const behind = z > gateZ;
+    const fade = (sign ? Math.min(1, (p.dz - 1) / 4) : Math.min(1, (FAR * 0.85 - p.dz) / 30) * Math.min(1, (p.dz - 0.8) / 2.5)) * (behind ? 0.25 : 1);
+    const zi = 1000 - Math.round(p.dz * 4); // nearer in front (a date hides the next day behind it)
+    put(node, p, s, fade, zi);
+    node.tabIndex = fade > 0.3 ? 0 : -1;
+    put(tag, { x: p.x, y: p.y - node.offsetHeight * s - 8 }, Math.min(1, Math.max(0.62, s * 1.05)), tag.childElementCount && !behind ? fade : 0, zi + 1);
   });
-  const p = project(roadX(END_Z), END_Z, 0);
-  if (p) put(R3.finale, p, Math.max(0.12, Math.min(1.6, 5.5 / Math.pow(p.dz, 0.85))) * base, Math.min(1, (p.dz - 1) / 4), 900 - Math.round(p.dz));
-  else R3.finale.style.visibility = "hidden";
 }
 
 let panned = false; // has the camera already gone to your step once?
 let ticketsFor = window.TICKETS_FOR || null; // the tickets link: whose tickets (tickets.js)
+/** Where a person is on the road (their first day still to come), or null. */
+function placeOf(name) {
+  const today = new Date().toISOString().slice(0, 10);
+  const days = DAYS.filter((d) => PEOPLE.some((p) => p.event === d.id && sameName(p.name, name)));
+  const d = days.find((x) => !x.date || x.date >= today) || days[days.length - 1];
+  const p = d && folkOn(d.id).find((x) => sameName(x.name, name));
+  return p ? { day: d.id, g: gStep(d.id, p.done), entry: p } : null;
+}
 // Closing the tickets: the road shows where that person is
 addEventListener("tickets:closed", (e) => {
   const name = (e.detail && e.detail.name) || ticketsFor;
   ticketsFor = null;
-  const p = name && folk.find((x) => x.name.toLowerCase() === name.toLowerCase());
   drawMap();
-  if (p) view(p.done);
+  const at = name && placeOf(name);
+  if (at) view(at.g);
 });
-/** Bring the road up to date: which step is yours, the next one, who is where, the Join button. */
+/** Bring the road up to date: which step is yours, the next one, who is where (on every day), the dates, Join. */
 function drawMap() {
-  if (!R3.cards.length) buildRoad();
-  const now = nowAt(), next = nextFor(me);
-  // the end of the road: the day of the event (set on the admin board), or :fouR when there is none
-  R3.finale.textContent = EVENT && EVENT.date ? new Date(EVENT.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ":fouR";
-  $("joinBtn").textContent = me ? label(me) : "Join";
-  $("joinBtn").classList.toggle("me", !!me);
-  STOPS.forEach((s, i) => {
-    const card = R3.cards[i];
-    card.classList.toggle("here", i === now);
-    card.classList.toggle("passed", i < now);
-    card.classList.toggle("next", !!(next && next.todo && next.i === i));
-    const done = me && (s.agree ? me.agreed : s.contract ? !!me.contract : s.form ? answered(me, s.form.key) : false);
-    card.querySelector(".mark").textContent = i === now ? "📍 You are here" : done ? "✓" : "";
-    // who is there, above the step
-    const tag = R3.tags[i];
+  if (!R3.items.length) buildRoad();
+  const now = gNow(), next = nextFor(me), mine = meAny(), firstDay = DAYS[0]?.id;
+  $("joinBtn").textContent = mine ? label(mine) : "Join";
+  $("joinBtn").classList.toggle("me", !!mine);
+  const ticketsAt = ticketsFor && placeOf(ticketsFor);
+  ROAD.forEach((r, g) => {
+    const { node, tag } = R3.items[g];
     tag.textContent = "";
-    const here = folk.filter((p) => p.done === i && (i > 0 || p === me) && !(s.agree && p.agreed));
-    if (!me && i === 0) here.unshift({ name: "You", you: true });
-    if (ticketsFor && s.kind === "tickets" && !here.some((p) => p.name.toLowerCase() === ticketsFor.toLowerCase())) { // the tickets link: that person above the step
-      const p = folk.find((x) => x.name.toLowerCase() === ticketsFor.toLowerCase());
-      here.unshift({ ...(p || { name: ticketsFor }), you: true });
+    const chips = [];
+    const chip = (p, pre = "") => chips.push([p, pre]);
+    if (r.type === "sign") {
+      const d = dayOf(r.day);
+      node.innerHTML = "";
+      node.append(el("b", "", d && d.date ? dayShort(d) : ":fouR"), ...(d && d.title && DAYS.length > 1 ? [el("span", "", d.title)] : []));
+      node.setAttribute("aria-label", `${d ? d.title : ""} ${d && d.date ? dayShort(d) : ""}`.trim());
+      const k = DAYS.findIndex((x) => x.id === r.day), nextDay = DAYS[k + 1];
+      if (nextDay) folkOn(nextDay.id).filter((p) => p.done === 0 && sameName(p.name, myName)).forEach((p) => chip(p)); // you, before your next day starts
+    } else if (r.type === "start") {
+      node.classList.toggle("here", now === 0);
+      node.querySelector(".mark").textContent = now === 0 ? "📍 You are here" : "";
+      if (!mine) chip({ name: "You", you: true });
+      if (firstDay) folkOn(firstDay).filter((p) => p.done === 0 && sameName(p.name, myName)).forEach((p) => chip(p));
+    } else {
+      const st = STEPS[r.i - 1], people = folkOn(r.day), you = people.find((p) => sameName(p.name, myName));
+      const here = r.day === DAY && me && me.done === r.i;
+      node.classList.toggle("here", here);
+      node.classList.toggle("passed", g < now);
+      node.classList.toggle("next", !!(r.day === DAY && next && next.todo && next.i === r.i));
+      const done = you && (st.agree ? you.agreed : st.contract ? !!you.contract : st.form ? answered(you, st.form.key) : false);
+      node.querySelector(".mark").textContent = here ? "📍 You are here" : done ? "✓" : "";
+      people.filter((p) => p.done === r.i && !(st.agree && p.agreed)).forEach((p) => chip(p));
+      if (st.agree) people.filter((p) => p.agreed).forEach((p) => chip(p, "✓ "));
+      if (ticketsAt && st.kind === "tickets" && r.day === ticketsAt.day && !chips.some(([p]) => sameName(p.name, ticketsFor))) chips.unshift([{ ...ticketsAt.entry, you: true }, ""]); // the tickets link
     }
-    const ok = s.agree ? folk.filter((p) => p.agreed) : [];
-    const chips = [...here.map((p) => [p, ""]), ...ok.map((p) => [p, "✓ "])];
     chips.slice(0, 5).forEach(([p, pre]) => {
-      const c = el("span", "person3" + (p === me || p.you ? " me" : ""));
+      const isMe = p.you || sameName(p.name, myName);
+      const c = el("span", "person3" + (isMe ? " me" : ""));
       c.style.setProperty("--c", p.colour || "var(--ink)");
-      c.append(el("i"), pre + (p === me ? `${label(p)} (you)` : label(p)));
+      c.append(el("i"), pre + (isMe && !p.you ? `${label(p)} (you)` : label(p)));
       tag.append(c);
     });
-    if (chips.length > 5) { const m = el("span", "person3 more", `+${chips.length - 5}`); tag.append(m); }
+    if (chips.length > 5) tag.append(el("span", "person3 more", `+${chips.length - 5}`));
   });
-  if (!panned) { // glide from the start to where you are (the tickets link: to the Tickets step)
+  if (!panned) { // glide from the start to where you are (the tickets link: to that person's Tickets step)
     panned = true; R3.cam = camAt(0);
-    const t = STEPS.findIndex((s) => s.kind === "tickets") + 1;
-    view(ticketsFor && t ? t : now);
+    const t = STEPS.findIndex((st) => st.kind === "tickets") + 1;
+    view(ticketsAt && t ? gStep(ticketsAt.day, t) : now);
   }
   if (shownStep !== null) info(shownStep); // the step window is open: bring it up to date
 }
 $("joinBtn").addEventListener("click", () => askCode());
+
+/** Tap a date on the road: that day, and (when it has a date) Add to calendar. */
+function dayInfo(id) {
+  const d = dayOf(id), box = $("infoCard");
+  if (!d) return;
+  shownStep = null;
+  box.textContent = "";
+  box.append(el("div", "bigIcon", "📅"), el("p", "nr", d.date ? new Date(d.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Date to come"),
+    el("h2", "", d.title));
+  if (d.start || d.location) box.append(el("p", "soft", [d.start && `${d.start}${d.end ? "–" + d.end : ""}`, d.location].filter(Boolean).join(" · ")));
+  if (d.details) box.append(el("p", "", d.details));
+  const on = folkOn(id);
+  if (on.length) {
+    const who = el("div", "here");
+    for (const p of on) { const c = el("span", "chip" + (sameName(p.name, myName) ? " me" : "")); c.style.setProperty("--c", p.colour); c.append(el("i"), label(p)); who.append(c); }
+    box.append(who);
+  }
+  if (d.date) box.append(calendarButtons(d, true)); // the date and time are above already
+  const close = el("button", "link", "Close"); close.type = "button";
+  close.addEventListener("click", closeInfo);
+  box.append(close);
+  $("info").hidden = false;
+}
 
 // ------------------------------ More about a step (tap a step) ------------------------------
 let shownStep = null; // the step whose window is open, or null
@@ -449,9 +568,9 @@ function answerForm(f) {
     if (f.all && f.fields.some((x) => !answer[x.id])) { msg.textContent = `All ${f.fields.length}, please.`; inputs.find((x) => !x.value.trim())?.focus(); return; }
     send.disabled = true; send.textContent = "Saving…"; msg.textContent = "";
     try {
-      const { person } = await api({ action: "answer", form: f.key, name: me.name, answer }); // saved in the database
+      const res = await api({ action: "answer", form: f.key, name: me.name, event: DAY, answer }); // saved in the database
       if (f.key === "call") await readRoad().catch(() => {}); // the booked times change
-      keep(person); // after reading the road: your own answers only come with your own record
+      keep(res); // after reading the road: your own answers only come with your own record
       const lines = {};
       if (f.pickKey) lines[{ call: "Time", food: "Picked", games: "Games" }[f.key]] = answer[f.pickKey].map((v) => (f.key === "call" ? timeWords(v) : v)).join(", ") || "(nothing ticked)";
       f.fields.forEach((x) => { lines[x.label] = answer[x.id] || "(not written)"; });
@@ -488,7 +607,7 @@ function agreeBox(i) {
     b.addEventListener("click", async () => {
       b.disabled = true; msg.textContent = "";
       try {
-        keep((await api({ action: "agree", name: me.name })).person);
+        keep(await api({ action: "agree", name: me.name, event: DAY }));
         mail(`${TITLE}: ${me.name} agreed`, { Agreed: "Yes" }, { agreed: true }).catch(() => {});
         gather(); closeInfo(); draw();
         walking ? walkOn() : nudge(true);
@@ -500,13 +619,13 @@ function agreeBox(i) {
 }
 
 /** "Add to calendar": the .ics file (iPhone: Add to Calendar; Android: the calendar app) and Google Calendar. */
-function calendarButtons() {
-  const box = el("div", "calBox");
+function calendarButtons(d = EVENT, bare = false) {
+  const box = el("div", "calBox"), EVENT = d, q = `?id=${encodeURIComponent(d.id)}`;
   const when = new Date(EVENT.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long" }) + (EVENT.start ? ` · ${EVENT.start}${EVENT.end ? "–" + EVENT.end : ""}` : "");
-  box.append(el("b", "", `📅 ${EVENT.title}`), el("span", "soft", when + (EVENT.location ? ` · ${EVENT.location}` : "")));
-  const ics = el("a", "primary", "Add to calendar"); ics.href = "/api/event.ics";
+  if (!bare) box.append(el("b", "", `📅 ${EVENT.title}`), el("span", "soft", when + (EVENT.location ? ` · ${EVENT.location}` : "")));
+  const ics = el("a", "primary", "Add to calendar"); ics.href = "/api/event.ics" + q;
   const g = el("a", "link", "Google Calendar"); g.target = "_blank"; g.rel = "noopener";
-  fetch("/api/event.ics?json=1").then((r) => r.json()).then((d) => { if (d.google) g.href = d.google; }).catch(() => {});
+  fetch("/api/event.ics" + q + "&json=1").then((r) => r.json()).then((d) => { if (d.google) g.href = d.google; }).catch(() => {});
   box.append(ics, g);
   return box;
 }
@@ -520,10 +639,10 @@ function contractBox(i) {
     box.append(b);
   } else if (me.contract) {
     box.append(el("p", "ok", "✓ Signed"));
-    if (EVENT) box.append(calendarButtons());
+    if (EVENT && EVENT.date) box.append(calendarButtons());
   } else if (me.done >= i - 1) {
     const a = el("a", "primary", "Sign the contract");
-    a.href = `/contract-signer/?for=${encodeURIComponent(me.name)}`;
+    a.href = `/contract-signer/?for=${encodeURIComponent(me.name)}&day=${encodeURIComponent(DAY)}`;
     box.append(a);
   }
   return box;
@@ -562,7 +681,7 @@ const ownSteps = (p) => STEPS.map((st) => doneOwn(p, st)).filter((v) => v !== nu
 /** The card at the bottom, as few words as possible and never pushy: "✓ Saved", a row of dots (one per step of
  *  theirs, filled when done), and the next step as a suggestion ("Next?"), or that they are all set for now. */
 function nudge(saved) {
-  const n = nextFor(me), box = $("nudge");
+  const n = nextAny(), box = $("nudge");
   if (!n) return;
   box.textContent = "";
   const top = el("p", "nudgeOk");
@@ -577,8 +696,8 @@ function nudge(saved) {
   if (n.todo) {
     const s = allStops()[n.i];
     const go = el("button", "nudgeGo"); go.type = "button";
-    go.append(el("span", "nudgeLabel", "Next?"), el("b", "", `${s.icon} ${s.title}`), el("span", "nudgeArrow", "›"));
-    go.addEventListener("click", () => goTo(n.i));
+    go.append(el("span", "nudgeLabel", n.day !== DAY ? `Next? · ${dayShort(dayOf(n.day))}` : "Next?"), el("b", "", `${s.icon} ${s.title}`), el("span", "nudgeArrow", "›"));
+    go.addEventListener("click", () => goTo(n.i, n.day));
     box.append(go, close);
   } else {
     box.append(el("b", "nudgeDone", n.end ? "✓ All set" : "✓ All set for now"), el("span", "nudgeLabel", n.end ? "Thank you" : "We'll be in touch"), close);
@@ -597,9 +716,9 @@ let walking = false;
 function walkStep() {
   if (!walking) return;
   if (!me) return askCode(walkStep);
-  const n = nextFor(me);
+  const n = nextAny();
   $("send").textContent = "Next ›";
-  if (n.todo) return goTo(n.i);
+  if (n.todo) return goTo(n.i, n.day);
   walking = false;
   $("send").textContent = "Send";
   nudge(false);
@@ -615,18 +734,19 @@ function stopWalk() {
 
 /** After a step in the walkthrough: pan to your new place on the road (you can see yourself move), then the next. */
 function walkOn() {
-  const card = R3.cards[nowAt()];
-  view(nowAt()); // the camera moves along the road to your new place
+  const card = R3.items[gNow()]?.node;
+  view(gNow()); // the camera moves along the road to your new place
   if (card) { card.classList.add("arrive"); setTimeout(() => card.classList.remove("arrive"), 1600); }
   setTimeout(walkStep, calm.matches ? 300 : 1700);
 }
 
 /** Open a step: the Days pane for the days, otherwise pan the road to the step and open its window. */
-function goTo(i) {
+function goTo(i, day = DAY) {
   $("nudge").hidden = true;
   closeInfo();
   pane(false);
-  view(i); // the camera moves to the step first, then it opens
+  if (day !== DAY) { setDay(day); draw(); }
+  view(gStep(DAY, i)); // the camera moves to the step first, then it opens
   setTimeout(() => (i === 1 ? pane(true) : info(i)), calm.matches ? 0 : 900);
 }
 
@@ -645,7 +765,7 @@ $("shade").addEventListener("click", () => pane(false));
 function draw() {
   drawMap();
   const others = folk.filter((p) => p !== me);
-  $("hello").textContent = me ? `Hi ${me.name}` : "";
+  $("hello").textContent = (me ? `Hi ${me.name}` : "") + (DAYS.length > 1 && EVENT ? `${me ? " · " : ""}for ${EVENT.title}${EVENT.date ? " (" + dayShort(EVENT) + ")" : ""}` : "");
   $("leave").hidden = !me;
 
   // Who is on the calendar
@@ -746,7 +866,7 @@ $("months").addEventListener("pointerdown", (e) => {
   painting = !picked.has(cell.dataset.day);
   startCell = cell; moved = false;
   set(cell, painting);
-  // The secret: keep a Sunday pressed for 5 seconds (without moving) and the organiser's window opens
+  // The secret: keep a Sunday pressed for 5 seconds (without moving) and the admin board opens
   clearTimeout(holding);
   if (cell.dataset.sunday) holding = setTimeout(() => {
     if (painting === null || moved) return;
@@ -780,9 +900,10 @@ function open(name) {
   myName = (PEOPLE.find((p) => p.name.toLowerCase() === String(name).trim().replace(/^@/, "").toLowerCase()) || { name }).name;
   store.set("availability.code", myName);
   store.del("availability.days._you");
+  DAY = pickDay(); EVENT = dayOf(DAY); // your own day
   gather();
-  const before = load(mine("days")), known = Array.isArray(before) ? before : me.list; // your days from earlier
-  picked = new Set([...known, ...(justPainted || [])].filter((d) => d >= TODAY && inMonths(d))); // what you just painted is added to them
+  loadPicked(); // your days from earlier
+  for (const d of justPainted || []) if (d >= TODAY && inMonths(d)) picked.add(d); // what you just painted is added to them
   $("gate").hidden = true; $("done").hidden = true;
   draw();
 }
@@ -803,7 +924,7 @@ $("gateClose").addEventListener("click", () => { $("gate").hidden = true; if (wa
 $("gate").addEventListener("click", (e) => { if (e.target === $("gate")) $("gate").hidden = true; });
 addEventListener("keydown", (e) => { // Escape closes the window on top: first the code window, then the side pane
   if (e.key !== "Escape") return;
-  if (!$("gate").hidden) $("gate").hidden = true; else if (!$("read").hidden) $("read").hidden = true; else if (shownStep !== null) closeInfo(); else if ($("done").hidden) pane(false);
+  if (!$("gate").hidden) $("gate").hidden = true; else if (shownStep !== null) closeInfo(); else if ($("done").hidden) pane(false);
 });
 
 $("gateForm").addEventListener("submit", async (e) => {
@@ -817,14 +938,15 @@ $("gateForm").addEventListener("submit", async (e) => {
   if (!typed) return wrong("Type your username first.");
   btn.disabled = true; $("gateError").textContent = "";
   try {
-    await api({ action: "check", name: typed });                         // the database knows who is on the list
-    const { person } = await api({ action: "join", name: typed, role });  // and keeps the role
-    await readRoad(person.name).catch(() => {});                   // the road as this person sees it
-    keep(person);
+    await api({ action: "check", name: typed });                    // the database knows who is on the list
+    const res = await api({ action: "join", name: typed, role });  // and keeps the role
+    const name = res.entries?.[0]?.name || typed;
+    await readRoad(name).catch(() => {});                          // the road as this person sees it
+    keep(res);
     const then = afterCode; afterCode = null;
-    open(person.name);
+    open(name);
     if (then) then();
-    else if (shownStep === null && nextFor(me)?.todo) nudge(false);
+    else if (shownStep === null && nextAny()?.todo) nudge(false);
   } catch (err) {
     console.warn("[CODE] REFUSED:", typed, err.message);
     wrong(err.status === 403 ? "That username is not on the list. Check the spelling, or ask to be added." : `Could not check: ${err.message || "no connection"}. Try again.`);
@@ -883,7 +1005,7 @@ async function sendDays() {
   if (n) lines["All days"] = [...picked].sort().join(", ");
   try {
     const days = [...picked].sort();
-    keep((await api({ action: "days", name: me.name, days, note })).person); // saved in the database: everyone sees it
+    keep(await api({ action: "days", name: me.name, event: DAY, days, note })); // saved in the database: everyone sees it
     mail(`${TITLE}: ${me.name} (${n} ${n === 1 ? "day" : "days"})`, lines, { days }).catch(() => {}); // and a copy by email
     gather(); draw();
     pane(false);
@@ -896,118 +1018,8 @@ async function sendDays() {
 }
 $("again").addEventListener("click", () => { $("done").hidden = true; });
 
-// ------------------------------ The organiser's window (hold a Sunday for 5 seconds) ------------------------------
-let adminKey = "";
-try { adminKey = sessionStorage.getItem("availability.key") || ""; } catch {}
-
-function secret() {
-  console.log("[SECRET] the organiser's window opens");
-  $("read").hidden = false; $("readMsg").textContent = "";
-  if (adminKey) admin({ action: "admin-list" }); else { $("adminList").textContent = ""; $("adminAdd").hidden = true; $("adminTimes").hidden = true; $("adminContract").hidden = true; $("adminForm").hidden = false; $("adminKey").focus(); }
-}
-
-/** One organiser action on the database; then the list is drawn again and the road follows. */
-async function admin(body) {
-  const msg = $("readMsg");
-  msg.className = "error"; msg.textContent = "";
-  try {
-    const { people, callTimes } = await api({ ...body, key: adminKey });
-    if (callTimes) drawTimes(callTimes);
-    showContract();
-    try { sessionStorage.setItem("availability.key", adminKey); } catch {}
-    $("adminForm").hidden = true; $("adminAdd").hidden = false;
-    drawAdmin(people);
-    await readRoad();                         // the road: read fresh
-    if (myName) { const self = people.find((p) => p.name.toLowerCase() === myName.toLowerCase()); if (self) keep(self); }
-    gather(); draw();
-  } catch (err) {
-    msg.textContent = err.message || "No connection.";
-    if (err.status === 403 || err.status === 503) { adminKey = ""; $("adminForm").hidden = false; $("adminAdd").hidden = true; $("adminTimes").hidden = true; $("adminList").textContent = ""; }
-  }
-}
-
-/** Everybody in the database: their step (− and + move them along the road), their days, answers and note. */
-function drawAdmin(people) {
-  const list = $("adminList"), stops = allStops();
-  list.textContent = "";
-  if (!people.length) list.append(el("p", "soft", "Nobody yet. Add a username below."));
-  for (const p of people) {
-    const row = el("div", "adminRow"), step = el("div", "stepper");
-    const move = (by) => admin({ action: "admin-save", name: p.name, by });
-    const minus = el("button", "", "−"), plus = el("button", "", "+"), del = el("button", "link", "Remove");
-    minus.type = plus.type = del.type = "button";
-    minus.disabled = p.done <= (p.days.length ? 1 : 0); plus.disabled = p.done >= STEPS.length;
-    minus.setAttribute("aria-label", `${p.name}: one step back`); plus.setAttribute("aria-label", `${p.name}: one step forward`);
-    minus.addEventListener("click", () => move(-1)); plus.addEventListener("click", () => move(1));
-    del.addEventListener("click", () => { if (confirm(`Remove ${p.name}? Their username stops working and their days are deleted.`)) admin({ action: "admin-remove", name: p.name }); });
-    step.append(minus, el("b", "", String(p.done)), plus);
-    row.append(el("b", "who", label(p)), step,
-      el("p", "soft", p.done ? `${stepName(p.done)}: ${(stops[p.done] || stops[stops.length - 1]).title}` : "Not started"),
-      el("p", "", p.days.length ? `📅 ${inWords(p.days)}` : "📅 no days yet"));
-    if (p.role === "videographer") row.append(el("p", "", "🎥 videographer"));
-    if (p.contract) { const a = el("a", "", "📄 signed contract"); a.href = p.contract; a.target = "_blank"; const line = el("p"); line.append(a); row.append(line); }
-    if (p.call) row.append(el("p", "", `🗓️ ${[...(p.call.times || []).map(timeWords), p.call.other].filter(Boolean).join(" · ")}`));
-    if (p.games) row.append(el("p", "", `🎳 ${answerWords(p.games)}`));
-    if (p.food) row.append(el("p", "", `🍔 ${answerWords(p.food)}`));
-    if (p.songs) row.append(el("p", "", `🎵 ${answerWords(p.songs)}`));
-    if (p.note) row.append(el("p", "", `✏️ ${p.note}`));
-    if (p.agreed) row.append(el("p", "", "🤝 agreed"));
-    row.append(del);
-    list.append(row);
-  }
-}
-/** The times to book a video call: each with × to take it away, and a box to add one. */
-let adminTimes = [];
-function drawTimes(times) {
-  adminTimes = times;
-  $("adminTimes").hidden = false;
-  const list = $("timeList");
-  list.textContent = "";
-  for (const t of times) {
-    const chip = el("span", "timeChip", timeWords(t)), x = el("button", "", "×");
-    x.type = "button"; x.setAttribute("aria-label", `Remove ${timeWords(t)}`);
-    x.addEventListener("click", () => admin({ action: "admin-times", times: adminTimes.filter((v) => v !== t) }));
-    chip.append(x);
-    list.append(chip);
-  }
-}
-/** The contract the dancers sign: which one is uploaded, and uploading a new one. */
-async function showContract() {
-  $("adminContract").hidden = false;
-  try {
-    const r = await fetch("/api/contract?template=1&info=1", { cache: "no-store" });
-    const d = await r.json().catch(() => ({}));
-    $("contractNow").textContent = r.ok ? `✓ ${d.file}${d.at ? " · " + new Date(d.at).toLocaleDateString("en-GB") : ""}` : "None yet";
-  } catch { $("contractNow").textContent = ""; }
-}
-$("contractUp").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const f = $("contractFile").files[0];
-  if (!f) return;
-  $("contractNow").textContent = "Uploading…";
-  const r = await fetch("/api/contract?template=1", { method: "POST", headers: { "Content-Type": "application/pdf", "X-Key": adminKey, "X-File": encodeURIComponent(f.name) }, body: f });
-  const d = await r.json().catch(() => ({}));
-  $("contractFile").value = "";
-  if (!r.ok) { $("contractNow").textContent = d.error || "Not uploaded."; return; }
-  showContract();
-});
-$("timeAdd").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const t = $("timeNew").value; // "2026-11-25T18:00"
-  if (!t) return;
-  $("timeNew").value = "";
-  admin({ action: "admin-times", times: [...adminTimes, t.slice(0, 16)] });
-});
-$("adminForm").addEventListener("submit", (e) => { e.preventDefault(); adminKey = $("adminKey").value; $("adminKey").value = ""; admin({ action: "admin-list" }); });
-$("adminAdd").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const name = $("adminName").value.trim();
-  if (!name) return;
-  $("adminName").value = "";
-  admin({ action: "admin-save", name, done: 0 });
-});
-$("readClose").addEventListener("click", () => { $("read").hidden = true; });
-$("read").addEventListener("click", (e) => { if (e.target === $("read")) $("read").hidden = true; });
+// ------------------------------ The organiser (hold a Sunday for 5 seconds): the admin board ------------------------------
+function secret() { location.href = "/admin/"; }
 
 // ------------------------------ Start ------------------------------
 document.title = TITLE;
@@ -1026,9 +1038,9 @@ pane(false);
   const before = store.get("availability.code");
   if (before) {
     try {
-      const { person } = await api({ action: "check", name: before }); await readRoad(person.name); keep(person); myName = null; open(before);
+      const res = await api({ action: "check", name: before }); await readRoad(res.entries?.[0]?.name || before); keep(res); myName = null; open(before);
       if (WALK) { walking = true; setTimeout(walkStep, 900); }                 // the walkthrough link
-      else if (nextFor(me)?.todo) setTimeout(() => nudge(false), 1300); // something left to do: point to it
+      else if (nextAny()?.todo) setTimeout(() => nudge(false), 1300); // something left to do: point to it
       return;
     }
     catch (err) { if (err.status === 403) store.del("availability.code"); }

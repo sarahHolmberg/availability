@@ -265,7 +265,10 @@ body { overflow: hidden; }
 .person3.me { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .person3.me i { background: var(--bg); }
 .person3.more { --c: var(--soft); }
-.finale3 { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; font-weight: 800; font-size: 240px; line-height: .8; letter-spacing: -.055em; white-space: nowrap; pointer-events: none; text-shadow: 0 0 60px rgba(255, 255, 255, .25); }
+.finale3 { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; font-weight: 800; font-size: 240px; line-height: .8; letter-spacing: -.055em; white-space: nowrap; text-shadow: 0 0 60px rgba(255, 255, 255, .25); color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; display: grid; justify-items: center; }
+.finale3 b { display: block; font-weight: 800; }
+.finale3 span { display: block; font-size: .2em; font-weight: 700; letter-spacing: .02em; line-height: 1.2; margin-top: .25em; opacity: .7; } /* the day's name, under its date */
+.finale3:focus-visible { outline: 4px solid var(--ink); outline-offset: 12px; }
 .topbar, .bottombar { position: absolute; left: 0; right: 0; display: flex; gap: 12px; z-index: 1001;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .topbar { top: 0; padding-top: calc(16px + env(safe-area-inset-top, 0px)); justify-content: space-between; align-items: center; }
