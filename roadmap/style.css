@@ -348,3 +348,17 @@ a.primary { display: grid; place-items: center; text-decoration: none; }
 .tixCalAdd { background: var(--bg); color: var(--ink); }
 .tixCalGoogle { border: 1px solid rgba(0, 0, 0, .2); color: var(--bg); }
 .tixCal button { color: var(--bg); opacity: .6; text-decoration: underline; padding: 6px; }
+
+/* One ticket, full screen (tap a ticket in the carousel) */
+.tixPaper { cursor: zoom-in; }
+.tix.covered .tixPaper { cursor: default; }
+.tixFull { position: fixed; inset: 0; z-index: 5; background: #000; animation: tixIn .2s ease-out; }
+.tixFullBody { position: absolute; inset: 0; overflow: auto; display: grid; place-items: center; align-content: center; gap: 8px; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); overscroll-behavior: contain; cursor: zoom-in; }
+.tixFullBody img, .tixFullBody canvas { display: block; max-width: 100vw; max-height: 100dvh; width: auto; height: auto; object-fit: contain; background: #fff; }
+.tixFullBody canvas + canvas { max-height: none; }
+.tixFullBody.zoom { place-items: start; align-content: start; cursor: zoom-out; }
+.tixFullBody.zoom img, .tixFullBody.zoom canvas { max-width: none; max-height: none; width: 220vw; }
+.tixFullClose { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); z-index: 2; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.tixFullNav { position: absolute; top: 50%; z-index: 2; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .25); color: #fff; font-size: 26px; font-weight: 700; }
+.tixFullNav.prev { left: max(10px, env(safe-area-inset-left, 0px)); }
+.tixFullNav.next { right: max(10px, env(safe-area-inset-right, 0px)); }

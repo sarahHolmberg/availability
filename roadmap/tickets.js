@@ -90,6 +90,9 @@
         const img = new Image(); img.src = t.url; img.alt = `Ticket ${i + 1}`; img.decoding = "async"; if (i > 1) img.loading = "lazy";
         paper.append(img);
       }
+      paper.addEventListener("click", () => { if (!box.classList.contains("covered")) full(i); }); // tap: full screen
+      paper.setAttribute("role", "button"); paper.setAttribute("aria-label", `Ticket ${i + 1}, full screen`); paper.tabIndex = 0;
+      paper.addEventListener("keydown", (e) => { if (e.key === "Enter") full(i); });
       const cap = document.createElement("figcaption"), a = document.createElement("a");
       a.href = t.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open ↗";
       cap.append(document.createTextNode(t.file + " "), a);
@@ -129,7 +132,51 @@
     } catch (err) { console.error("[TICKETS] the event could not be read:", err); }
   }
   $("tixCalNo").addEventListener("click", () => { $("tixCal").hidden = true; });
+  // ---- one ticket, full screen ----
+  let fullAt = -1;
+  /** Show ticket n full screen: the same picture (a PDF's pages, copied), as big as the screen; double-tap zooms in. */
+  function full(n) {
+    const slide = track.children[n];
+    if (!slide || !slide.classList.contains("tixSlide")) return;
+    fullAt = n;
+    const body = $("tixFullBody");
+    body.textContent = ""; body.classList.remove("zoom");
+    for (const src of slide.querySelectorAll(".tixPaper img, .tixPaper canvas")) {
+      if (src.tagName === "IMG") { const img = new Image(); img.src = src.src; img.alt = src.alt; body.append(img); }
+      else { const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); body.append(c); }
+    }
+    if (!body.childElementCount) body.append(Object.assign(document.createElement("p"), { className: "tixWait", textContent: "…" }));
+    $("tixFullPrev").hidden = n <= 0; $("tixFullNext").hidden = n >= count - 1;
+    const f = $("tixFull");
+    if (f.hidden) {
+      f.hidden = false;
+      if (f.requestFullscreen) f.requestFullscreen().catch(() => {}); // a true full screen where the phone allows it (Android, computers)
+    }
+    body.scrollTo(0, 0);
+    $("tixFullClose").focus({ preventScroll: true });
+  }
+  function closeFull() {
+    $("tixFull").hidden = true; fullAt = -1;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  $("tixFullClose").addEventListener("click", closeFull);
+  $("tixFullPrev").addEventListener("click", () => { go(fullAt - 1); full(fullAt - 1); });
+  $("tixFullNext").addEventListener("click", () => { go(fullAt + 1); full(fullAt + 1); });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && fullAt >= 0 && !$("tixFull").hidden) { /* the phone's own back gesture left full screen: keep the view */ } });
+  // double-tap (or double-click): zoom in where you tapped, and out again
+  let lastTap = 0;
+  $("tixFullBody").addEventListener("click", (e) => {
+    const now = Date.now(), body = $("tixFullBody");
+    if (now - lastTap < 320) {
+      const r = body.getBoundingClientRect(), fx = (e.clientX - r.left + body.scrollLeft) / body.scrollWidth, fy = (e.clientY - r.top + body.scrollTop) / body.scrollHeight;
+      body.classList.toggle("zoom");
+      if (body.classList.contains("zoom")) body.scrollTo(fx * body.scrollWidth - r.width / 2, fy * body.scrollHeight - r.height / 2);
+      lastTap = 0;
+    } else lastTap = now;
+  });
+
   function close() {
+    closeFull();
     box.hidden = true;
     $("tixCal").hidden = true;
     document.documentElement.classList.remove("tixOn");
@@ -138,9 +185,10 @@
   $("tixClose").addEventListener("click", close);
   addEventListener("keydown", (e) => {
     if (box.hidden) return;
-    if (e.key === "Escape") close();
-    if (e.key === "ArrowRight") go(shown + 1);
-    if (e.key === "ArrowLeft") go(shown - 1);
+    const inFull = !$("tixFull").hidden;
+    if (e.key === "Escape") return inFull ? closeFull() : close();
+    if (e.key === "ArrowRight") { go(shown + 1); if (inFull) full(shown); }
+    if (e.key === "ArrowLeft") { go(shown - 1); if (inFull) full(shown); }
   });
 
   window.Tickets = { open, close };

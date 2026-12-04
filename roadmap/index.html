@@ -21,6 +21,13 @@
     <button id="tixClose" class="tixClose" type="button" aria-label="Close">✕</button>
   </div>
   <div id="tixTrack" class="tixTrack"></div>
+  <!-- one ticket, full screen (tap a ticket in the carousel); double-tap to zoom in -->
+  <div id="tixFull" class="tixFull" role="dialog" aria-label="Ticket, full screen" hidden>
+    <div id="tixFullBody" class="tixFullBody"></div>
+    <button id="tixFullClose" class="tixClose tixFullClose" type="button" aria-label="Close full screen">✕</button>
+    <button id="tixFullPrev" class="tixFullNav prev" type="button" aria-label="Previous ticket">‹</button>
+    <button id="tixFullNext" class="tixFullNav next" type="button" aria-label="Next ticket">›</button>
+  </div>
   <!-- the first time: the tickets blurred behind one button -->
   <div id="tixCover" class="tixCover" hidden><button id="tixReveal" class="tixReveal" type="button">🎫 View tickets</button></div>
   <!-- after that first look: the event, for their calendar -->

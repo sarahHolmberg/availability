@@ -114,7 +114,8 @@ organiser's window).
   **contract to sign** (otherwise they sign the one for everybody). **Remove** takes them off the list.
 - **Tickets:** in a person's **Edit**, upload their tickets (pictures or PDFs, several at once), remove one with ×,
   and copy **their tickets link** (`/username/tickets`) to send them. The link opens the roadmap on the Tickets step
-  with their name above it and their tickets in a carousel on top (swipe or ‹ ›; PDFs show page by page); ✕ closes
+  with their name above it and their tickets in a carousel on top (swipe or ‹ ›; PDFs show page by page; **tap a
+  ticket for full screen**, double-tap there to zoom in); ✕ closes
   it and the road shows where they are. A signed-in dancer also finds **🎫 Your tickets** on the Tickets step. The first time someone's tickets are opened on a phone,
   they are blurred behind a **View tickets** button; after that first look a card offers to add the event to their
   calendar.
