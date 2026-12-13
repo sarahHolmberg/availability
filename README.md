@@ -35,6 +35,14 @@ there (`redirect.js`). GitHub Pages must stay switched on for that.
 When there are several, the **last** one in the document is used (usually the signer's block). Nothing found: the page
 asks to tap the spot.
 
+**Name and date, filled in by themselves:** write **`[name]`** on the name line and **`[date]`** on the date line. When
+someone signs, the name they typed and today's date are written there (over the tag). Without these tags, the name and
+the date and time go small under the signature instead.
+
+**Making a contract that needs no tapping:** type `[sign]`, `[name]` and `[date]` on the signer's lines and make the
+text **white** (Word, Google Docs, Pages: font colour white), then save as PDF. The printed contract shows only the empty
+lines; the signer still finds the tags. Put them only on the signer's lines, not on yours.
+
 The signed contracts are kept in **Netlify Blobs** (store `contracts`); a link only works with its long random code.
 Anyone with the page can upload, so keep the page's address to the people who need it.
 

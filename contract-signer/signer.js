@@ -7,6 +7,8 @@
 //   4. a line of underscores ______ : the signature goes on it.
 // When there are several, the LAST one in the document is used (that is usually the signer's block).
 // Nothing found? The page asks you to tap the spot. You can always tap another spot to move the signature.
+// The tags  [name]  and  [date]  (or {{name}}, {{date}}) are filled in with the name typed when signing and today's
+// date, covering the tag. Tip: write the tags in white, so the printed contract shows only the empty lines.
 //
 // Send: the signed PDF is stored (Netlify Blobs, function /api/contract) and the link is emailed through Web3Forms,
 // the same way as everything else on the site (WEB3FORMS_KEY in /config.js). You can also download it.
@@ -26,6 +28,7 @@ let views = [];         // per page: { el (the .page box), vp (viewport at scale
 let spot = null;        // where the signature goes: { page (0 = first), x, y (bottom-left, PDF points), w, h, cover }
 let sig = null;         // the signature: { url (PNG), ratio (width / height) }
 let signer = "";        // the name typed in the signing window
+let fills = [];         // the [name] and [date] tags: { kind, page, x, y (baseline), size, cover }
 
 // ------------------------------ 1. Upload ------------------------------
 $("file").addEventListener("change", () => $("file").files[0] && load($("file").files[0]));
@@ -47,7 +50,7 @@ async function load(file) {
     return;
   }
   fileName = file.name;
-  sig = null; spot = null;
+  sig = null; spot = null; fills = [];
   $("fname").textContent = fileName;
   document.body.classList.add("loaded");
   $("doc").hidden = false; $("bar").hidden = false;
@@ -59,7 +62,7 @@ async function load(file) {
 }
 
 $("another").addEventListener("click", () => {
-  bytes = pdf = sig = spot = null; views = [];
+  bytes = pdf = sig = spot = null; views = []; fills = [];
   $("pages").textContent = ""; $("file").value = "";
   document.body.classList.remove("loaded");
   $("doc").hidden = true; $("bar").hidden = true;
@@ -95,7 +98,7 @@ function showPages(open) {
 
 // ------------------------------ Where the signature goes ------------------------------
 async function findSpot() {
-  const found = { tag: [], field: [], word: [], line: [] };
+  const found = { tag: [], field: [], word: [], line: [] }, tagged = { name: null, date: null };
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
     for (const a of await page.getAnnotations()) {
@@ -110,10 +113,13 @@ async function findSpot() {
       if (!s.trim() || !it.transform) continue;
       const [, , c, d, x, y] = it.transform, size = Math.hypot(c, d) || 10;
       const at = (i) => x + (it.width * i) / s.length; // where character i starts (roughly)
-      let m = s.match(/\[\s*sign(ature)?\s*\]|\{\{\s*sign(ature)?\s*\}\}/i);
+      const cover = (m) => ({ x: at(m.index) - 1, y: y - size * 0.3, w: at(m.index + m[0].length) - at(m.index) + 2, h: size * 1.3 });
+      let m = s.match(/\[\s*(name|date)\s*\]|\{\{\s*(name|date)\s*\}\}/i);
+      if (m) { const kind = (m[1] || m[2]).toLowerCase(); tagged[kind] = { kind, page: n - 1, x: at(m.index), y, size, cover: cover(m) }; continue; } // the last one counts
+      m = s.match(/\[\s*sign(ature)?\s*\]|\{\{\s*sign(ature)?\s*\}\}/i);
       if (m) {
         found.tag.push({ page: n - 1, x: at(m.index), y: y - size * 0.35,
-          cover: { x: at(m.index) - 1, y: y - size * 0.3, w: at(m.index + m[0].length) - at(m.index) + 2, h: size * 1.3 } });
+          cover: cover(m) });
         continue;
       }
       m = s.match(/(signature|sign here|signed by|underskrift|firma)\s*[:.]?/i);
@@ -122,6 +128,7 @@ async function findSpot() {
       if (m) found.line.push({ page: n - 1, x: at(m.index) + 4, y: y - size * 0.1 });
     }
   }
+  fills = Object.values(tagged).filter(Boolean);
   const pick = found.tag.length ? found.tag : found.field.length ? found.field : found.word.length ? found.word : found.line;
   return pick.length ? pick[pick.length - 1] : null;
 }
@@ -139,7 +146,14 @@ function tapPlace(i, e) {
 
 /** Draw the signature on the page where it will land (sizes and positions in % of the page, so it scales). */
 function place(scroll) {
-  document.querySelectorAll(".sig").forEach((s) => s.remove());
+  document.querySelectorAll(".sig, .fillText").forEach((s) => s.remove());
+  if (sig) for (const f of fills) { // the name and the date, where they will be written
+    const { el, vp } = views[f.page], [fx, fy] = vp.convertToViewportPoint(f.x, f.y);
+    const t = document.createElement("span");
+    t.className = "fillText"; t.textContent = fillText(f);
+    Object.assign(t.style, { left: (fx / vp.width) * 100 + "%", top: (fy / vp.height) * 100 + "%", fontSize: (fillSize(f) / vp.width) * 100 + "cqw" });
+    el.append(t);
+  }
   views.forEach((v) => v.el.classList.toggle("placing", !!sig));
   if (!sig || !spot) return stage();
   let h = SIG_HEIGHT, w = h * sig.ratio;
@@ -245,6 +259,11 @@ $("padForm").addEventListener("submit", (e) => {
   place(true);
 });
 
+/** What goes on a [name] or [date] tag, and how big. */
+const today = () => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const fillText = (f) => (f.kind === "name" ? signer : today());
+const fillSize = (f) => Math.max(8, Math.min(12, f.size * 1.2));
+
 // ------------------------------ 4. Send ------------------------------
 /** The signed PDF: the signature drawn on the page (and the [sign] tag covered), with the name and date under it. */
 async function signedPdf() {
@@ -255,8 +274,16 @@ async function signedPdf() {
   if (c) page.drawRectangle({ x: c.x, y: c.y, width: c.w, height: c.h, color: PDFLib.rgb(1, 1, 1) }); // white over the [sign] tag
   page.drawImage(png, { x: spot.x, y: spot.y, width: spot.w, height: spot.h });
   const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
-  const when = new Date().toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  page.drawText(`${signer} · ${when}`.replace(/[^\x20-\x7E -ÿ·]/g, "?"), { x: spot.x, y: spot.y - 7, size: 6.5, font, color: PDFLib.rgb(0.35, 0.35, 0.35) });
+  const safe = (t) => t.replace(/[^\x20-\x7E\xA0-\xFF·]/g, "?"); // what the built-in font can write
+  for (const f of fills) { // the name and the date on their lines, over the tags
+    const p = doc.getPage(f.page), c = f.cover;
+    p.drawRectangle({ x: c.x, y: c.y, width: c.w, height: c.h, color: PDFLib.rgb(1, 1, 1) });
+    p.drawText(safe(fillText(f)), { x: f.x, y: f.y, size: fillSize(f), font, color: PDFLib.rgb(0.05, 0.05, 0.05) });
+  }
+  if (!fills.length) { // no lines for them: the name and the date and time, small, under the signature
+    const when = new Date().toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    page.drawText(safe(`${signer} · ${when}`), { x: spot.x, y: spot.y - 7, size: 6.5, font, color: PDFLib.rgb(0.35, 0.35, 0.35) });
+  }
   doc.setModificationDate(new Date());
   return doc.save();
 }
