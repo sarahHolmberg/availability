@@ -33,7 +33,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
     if (/^\/(pathway|path)(\/|$)/.test(url.pathname)) { res.writeHead(301, { Location: '/roadmap/' }); return res.end(); } // like netlify.toml
-    if (/^\/[\w.]+\/tickets\/?$/.test(url.pathname) && !url.pathname.startsWith('/api/')) url.pathname = '/roadmap/index.html'; // like netlify.toml: /username/tickets
+    if (/^\/[\w.]+\/(tickets|contract)\/?$/.test(url.pathname) && !url.pathname.startsWith('/api/')) url.pathname = '/roadmap/index.html'; // like netlify.toml: /username/tickets, /username/contract
     if (url.pathname === '/go') { res.writeHead(302, { Location: '/roadmap/?walk=1' }); return res.end(); } // like netlify.toml
     const route = ROUTES[url.pathname];
     if (route) {

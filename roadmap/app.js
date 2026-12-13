@@ -710,6 +710,8 @@ function nudge(saved) {
 // Username first (unless this phone remembers it), then each step that is still to do opens by itself, ending with
 // "Next ›". After each one the road pans to where you are now, then the next step opens. Done ones are skipped.
 const WALK = new URLSearchParams(location.search).has("walk");
+/** The contract link /username/contract: whose it is (or null). */
+const CONTRACT_FOR = ((m) => (m ? decodeURIComponent(m[1]) : null))(location.pathname.match(/^\/([\w.]+)\/contract\/?$/));
 let walking = false;
 
 /** Open the next thing to do; when it is our turn, the "all set" card. */
@@ -1021,6 +1023,33 @@ $("again").addEventListener("click", () => { $("done").hidden = true; });
 // ------------------------------ The organiser (hold a Sunday for 5 seconds): the admin board ------------------------------
 function secret() { location.href = "/admin/"; }
 
+// ------------------------------ The contract link (/username/contract) ------------------------------
+// The road starts at the beginning and speeds along, step by step, to the Contract step of their day; the step opens,
+// then the contract signer opens with their contract. Already signed: the step stays open with ✓ Signed. Coming back
+// to the link in the same tab (the Back button) shows the step without opening the signer again.
+function toContract() {
+  const i = stepOf((st) => st.contract);
+  if (!i || !me) return;
+  const target = gStep(DAY, i), seenKey = "availability.contractOpened." + me.name.toLowerCase();
+  let seen = false; try { seen = !!sessionStorage.getItem(seenKey); } catch {}
+  $("nudge").hidden = true;
+  stopPlay(); view(0); R3.cam = camAt(0);
+  let g = 0;
+  const tick = setInterval(() => {
+    view(++g);
+    if (g < target) return;
+    clearInterval(tick);
+    setTimeout(() => {
+      info(i); // the Contract step
+      if (me.contract || seen) return; // signed already, or back from the signer: stay here
+      setTimeout(() => {
+        try { sessionStorage.setItem(seenKey, "1"); } catch {}
+        location.href = `/contract-signer/?for=${encodeURIComponent(me.name)}&day=${encodeURIComponent(DAY)}`;
+      }, 1600);
+    }, calm.matches ? 0 : 700);
+  }, calm.matches ? 60 : 380);
+}
+
 // ------------------------------ Start ------------------------------
 document.title = TITLE;
 $("title").textContent = TITLE;
@@ -1035,15 +1064,17 @@ pane(false);
     $("dataError").textContent = "The people could not be loaded. Check your connection and reload the page.";
   }
   // Been here before on this phone: continue as you (if the database still knows the username)
-  const before = store.get("availability.code");
+  if (CONTRACT_FOR) panned = true; // the contract link: the road starts at the beginning (toContract moves it)
+  const before = CONTRACT_FOR || store.get("availability.code"); // the contract link: as that person
   if (before) {
     try {
       const res = await api({ action: "check", name: before }); await readRoad(res.entries?.[0]?.name || before); keep(res); myName = null; open(before);
-      if (WALK) { walking = true; setTimeout(walkStep, 900); }                 // the walkthrough link
+      if (CONTRACT_FOR) setTimeout(toContract, 900);                     // the contract link
+      else if (WALK) { walking = true; setTimeout(walkStep, 900); }       // the walkthrough link
       else if (nextAny()?.todo) setTimeout(() => nudge(false), 1300); // something left to do: point to it
       return;
     }
-    catch (err) { if (err.status === 403) store.del("availability.code"); }
+    catch (err) { if (err.status === 403 && !CONTRACT_FOR) store.del("availability.code"); }
   }
   gather();
   picked = new Set((load(mine("days")) || []).filter((d) => d >= TODAY && inMonths(d)));

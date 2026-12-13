@@ -142,6 +142,11 @@ Password: **password** for now. **Change it:** in Netlify, Site configuration â†
   they are blurred behind a **View tickets** button; after that first look a card offers to add that ticket's day to their
   calendar.
   Anyone with a person's link can see their tickets, so send it only to them.
+- **Contract link:** in a person's **Edit**, copy **their contract link** (`/username/contract`) to send them. It opens
+  the roadmap as them, at the start, speeds along the road to the Contract step of their day, opens that step, and
+  then opens the contract signer with their contract (the signature, name and date land on their lines by themselves).
+  Already signed: it stops on the Contract step with âœ“ Signed. Like the tickets link, anyone with it can open it as
+  that person, so send it only to them.
 - **Active / Inactive:** the switch on each person's row. Inactive = gone from the roadmap (road, calendar, agree
   list) and their username does not work; their video call time is free for others. Everything else they gave is
   kept, so switched on again they are back on the same step (if someone took their call time meanwhile, they book a

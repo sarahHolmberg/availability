@@ -71,6 +71,13 @@
   [headers.values]
     Cache-Control = "no-cache"
 
+# The contract link: /username/contract opens the roadmap, speeds to the Contract step and opens their contract.
+# Kept last (with the tickets link), so the pages above (and every real file) come first.
+[[redirects]]
+  from = "/:name/contract"
+  to = "/roadmap/index.html"
+  status = 200
+
 # The tickets link: /username/tickets opens the roadmap on that person's tickets (the address stays as it is).
 # Kept last, so the pages above (and every real file) come first.
 [[redirects]]

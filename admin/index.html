@@ -502,12 +502,16 @@ function editor(p) {
     reads.push(() => ({ event: d.id, days: parseDays(days.value), agreed: ag.checked, clearSigned,
       call: call.value || callOther.value.trim() ? { times: call.value ? [call.value] : [], other: callOther.value.trim() } : null }));
   }
-  // the tickets link (one link for all their days)
-  const linkRow = el("div", "row"), linkA = el("a", "", link), copy = el("button", "link", "Copy");
-  linkA.href = link; linkA.target = "_blank"; copy.type = "button";
-  copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(link); copy.textContent = "Copied ✓"; } catch { copy.textContent = "Select the link"; } setTimeout(() => { copy.textContent = "Copy"; }, 1800); });
-  linkRow.append(linkA, copy);
-  field("Their tickets link", linkRow, true);
+  // their links: the tickets (one link for all their days), and the contract (the road speeds to the Contract step and opens it)
+  const linkRow = (url) => {
+    const row = el("div", "row"), a = el("a", "", url), copy = el("button", "link", "Copy");
+    a.href = url; a.target = "_blank"; copy.type = "button";
+    copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(url); copy.textContent = "Copied ✓"; } catch { copy.textContent = "Select the link"; } setTimeout(() => { copy.textContent = "Copy"; }, 1800); });
+    row.append(a, copy);
+    return row;
+  };
+  field("Their contract link", linkRow(`${location.origin}/${encodeURIComponent(p.name)}/contract`), true);
+  field("Their tickets link", linkRow(link), true);
   // save
   const bar = el("div", "bar"), save = el("button", "primary", "Save"), msg = el("p", "error");
   save.type = "submit";
